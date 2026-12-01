@@ -28,6 +28,9 @@ public sealed class AppsPage : Page
     private readonly SeenList _seen;
     private readonly HashSet<string> _newThisSession = new();
     private bool _showDetails;
+
+    /// <summary>True when the last scan found apps that are new since the last visit (that news beats the greeting).</summary>
+    public bool FoundNew { get; private set; }
     private List<RatedItem> _items = new();
 
     public AppsPage(MainWindow host, AppCatalog catalog) : base(host)
@@ -76,6 +79,7 @@ public sealed class AppsPage : Page
         var items = _items.Select(r => r.Item).ToList();
         var news = StartupService.Demo ? DemoNew(items) : _seen.NewOnes(items);
         var fresh = news.Count(id => _newThisSession.Add(id));
+        FoundNew = fresh > 0;
         _seen.Remember(items);
         if (fresh > 0) Log.Info("scan", $"{fresh} new startup entries since the last visit");
 

@@ -23,7 +23,7 @@ public static class Order
     /// <summary>One short line for the top of the page.</summary>
     public static string Summary(IReadOnlyCollection<RatedItem> items, int newCount = 0)
     {
-        var news = newCount switch { 0 => "", 1 => " 1 is new.", _ => $" {newCount} are new." };
+        var news = newCount == 0 ? "" : $" New since your last visit: {newCount}.";
         var on = items.Count(r => r.Item.Enabled);
         var suggested = items.Count(r => r.IsSuggested);
         if (items.Count == 0) return "No apps start with Windows. Nothing to do.";

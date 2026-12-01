@@ -76,7 +76,7 @@ public static class AdviceTests
         Assert.Equal("Realtek", sorted[2].Item.Key, "keep third");
         Assert.Equal("Spotify", sorted[3].Item.Key, "off entries last");
         Assert.Equal("3 apps start with Windows. I suggest turning off 1.", Order.Summary(items), "summary");
-        Assert.Equal("3 apps start with Windows. I suggest turning off 1. 2 are new.", Order.Summary(items, 2), "summary with new");
+        Assert.Equal("3 apps start with Windows. I suggest turning off 1. New since your last visit: 2.", Order.Summary(items, 2), "summary with new");
     }
 
     public static void AllUsersEntriesAreNotSuggested()

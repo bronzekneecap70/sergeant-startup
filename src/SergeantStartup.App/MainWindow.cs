@@ -394,7 +394,8 @@ public sealed partial class MainWindow : Window
         if (!_greeted)
         {
             _greeted = true;
-            Say(_mascot.Greeting);
+            // News about new startup apps beats the normal greeting; a holiday greeting still comes first.
+            Say(page is AppsPage { FoundNew: true } && Art.Holiday == Holiday.None ? line : _mascot.Greeting);
             return;
         }
         Say(line);
