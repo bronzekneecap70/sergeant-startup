@@ -51,7 +51,7 @@ public sealed class AppsPage : Page
         header.Children.Add(_details);
         Content.Children.Add(Layout(header, _list));
 
-        FooterLine.Text = "Tick apps to change several at once. Turned-off apps still open when you click them.";
+        FooterLine.Text = "Tick apps to change several at once.";
         _turnOffSuggested = Ui.Button("Turn Off Suggested", (_, _) => TurnOffSuggested(), "PrimaryButton",
             "Turns off every app marked NOT NEEDED. You see the list first.");
         _changeSelected = Ui.Button("Change Selected", (_, _) => ChangeSelected(), "PrimaryButton");
@@ -211,6 +211,10 @@ public sealed class AppsPage : Page
         var row = new DockPanel();
         DockPanel.SetDock(action, Dock.Right);
         row.Children.Add(action);
+        // A fixed-width column keeps every app name in line, with or without a tick box.
+        var tickColumn = new Border { Width = 34, VerticalAlignment = VerticalAlignment.Center };
+        DockPanel.SetDock(tickColumn, Dock.Left);
+        row.Children.Add(tickColumn);
         if (item.CanChange)
         {
             // Tick boxes for bulk changes: tick several apps, then one button changes them all (after the confirm pop-up).
@@ -218,13 +222,12 @@ public sealed class AppsPage : Page
             {
                 IsChecked = _selected.Contains(item.Id),
                 VerticalAlignment = VerticalAlignment.Center,
-                Margin = new Thickness(0, 0, 14, 0),
+                HorizontalAlignment = HorizontalAlignment.Left,
                 ToolTip = $"Tick to {(item.Enabled ? "turn off" : "turn on")} several apps at once with the button at the bottom.",
             };
             tick.Checked += (_, _) => { _selected.Add(item.Id); UpdateSelection(); };
             tick.Unchecked += (_, _) => { _selected.Remove(item.Id); UpdateSelection(); };
-            DockPanel.SetDock(tick, Dock.Left);
-            row.Children.Add(tick);
+            tickColumn.Child = tick;
         }
         row.Children.Add(left);
 
