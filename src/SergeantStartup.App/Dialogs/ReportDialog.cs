@@ -4,7 +4,7 @@ using SergeantStartup.App.Controls;
 using SergeantStartup.App.Services;
 using SergeantStartup.Core.Support;
 
-namespace SergeantStartup.App.Windows;
+namespace SergeantStartup.App.Dialogs;
 
 /// <summary>
 /// "Report a Bug" and "Request a Feature". The user writes, sees the exact text that will be sent, and only Send

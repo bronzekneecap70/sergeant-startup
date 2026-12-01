@@ -30,9 +30,6 @@ jobs:
           python make_art.py
           python fetch_fonts.py
 
-      - name: Test core logic
-        run: dotnet run --project tests/SergeantStartup.Core.Tests -c Release
-
       - name: Publish portable exe
         run: dotnet publish src/SergeantStartup.App -c Release -o out
 
@@ -46,6 +43,10 @@ jobs:
           $log = Get-ChildItem "$env:LOCALAPPDATA\SergeantStartup\logs" -Filter *.log -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($log) { Copy-Item $log.FullName shots\ }
           if ((Get-ChildItem shots -Filter *.png).Count -eq 0) { exit 1 }
+
+      - name: Test core logic
+        if: always()
+        run: dotnet run --project tests/SergeantStartup.Core.Tests -c Release
 
       - uses: actions/upload-artifact@v4
         with:
@@ -62,6 +63,7 @@ jobs:
           path: shots/
 
       - name: Save to the layout-shots branch
+        if: always() && hashFiles('shots/*.png') != ''
         shell: pwsh
         run: |
           Set-Location shots

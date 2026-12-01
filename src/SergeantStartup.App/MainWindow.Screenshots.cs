@@ -55,7 +55,7 @@ public sealed partial class MainWindow
                         await Task.Delay(1500); // layout and the bubble pop-in
                         _mascot.Settle();
                         await Task.Delay(300);
-                        Save(root, Path.Combine(folder, $"{sizeName}-{Name(theme)}-{page}.png"));
+                        Save(root, Path.Combine(folder, $"{sizeName}-{ThemeName(theme)}-{page}.png"));
                     }
 
                     // The gear menu open, on the first page.
@@ -64,7 +64,7 @@ public sealed partial class MainWindow
                     _menu.IsOpen = true;
                     await Task.Delay(800);
                     _mascot.Settle();
-                    Save(root, Path.Combine(folder, $"{sizeName}-{Name(theme)}-menu.png"));
+                    Save(root, Path.Combine(folder, $"{sizeName}-{ThemeName(theme)}-menu.png"));
                     _menu.IsOpen = false;
                 }
             }
@@ -77,7 +77,7 @@ public sealed partial class MainWindow
         Application.Current.Shutdown(0);
     }
 
-    private static string Name(ThemeChoice theme) => theme.ToString().ToLowerInvariant();
+    private static string ThemeName(ThemeChoice theme) => theme.ToString().ToLowerInvariant();
 
     /// <summary>The page on the window background, with the gear menu drawn on top when it is open (a popup is its own window).</summary>
     private void Save(FrameworkElement element, string path)

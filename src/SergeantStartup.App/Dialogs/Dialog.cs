@@ -4,7 +4,7 @@ using System.Windows.Input;
 using SergeantStartup.App.Controls;
 using SergeantStartup.App.Services;
 
-namespace SergeantStartup.App.Windows;
+namespace SergeantStartup.App.Dialogs;
 
 /// <summary>
 /// The program's pop-up: themed, centered on its owner window, sized to fit its text (it grows; text never gets

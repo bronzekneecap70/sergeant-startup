@@ -8,7 +8,7 @@ using System.Windows.Shapes;
 using SergeantStartup.App.Controls;
 using SergeantStartup.App.Services;
 using SergeantStartup.App.Views;
-using SergeantStartup.App.Windows;
+using SergeantStartup.App.Dialogs;
 using SergeantStartup.Core;
 using SergeantStartup.Core.Advice;
 using SergeantStartup.Core.Startup;

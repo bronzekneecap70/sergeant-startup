@@ -29,7 +29,7 @@ public static class FamilyRuleTests
     public static void SayingsAreFirstPersonAndClean()
     {
         var all = Sayings.Idle
-            .Concat(Holidays.All.SelectMany(Sayings.ForHoliday))
+            .Concat(Holidays.All.SelectMany(h => Sayings.ForHoliday(h)))
             .ToList();
         Assert.True(Sayings.Idle.Length >= 25, "at least 25 idle sayings");
         foreach (var line in all)

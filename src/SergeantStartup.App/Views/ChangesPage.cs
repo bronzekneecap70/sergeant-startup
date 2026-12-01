@@ -2,7 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using SergeantStartup.App.Controls;
 using SergeantStartup.App.Services;
-using SergeantStartup.App.Windows;
+using SergeantStartup.App.Dialogs;
 using SergeantStartup.Core;
 using SergeantStartup.Core.Startup;
 

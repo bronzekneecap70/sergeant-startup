@@ -2,7 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Threading;
 using SergeantStartup.App.Services;
-using SergeantStartup.App.Windows;
+using SergeantStartup.App.Dialogs;
 using SergeantStartup.Core;
 using SergeantStartup.Core.Support;
 
