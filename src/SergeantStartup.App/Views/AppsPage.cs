@@ -150,12 +150,12 @@ public sealed class AppsPage : Page
         tags.Children.Add(ImpactTag(advice.Impact));
         if (item.Source == StartupSource.Task)
             tags.Children.Add(Ui.Tag("Scheduled task", "KhakiBrush", "KhakiTagBrush",
-                "This app starts through Task Scheduler when you sign in. Task Manager does not list it, and this version of " +
-                "Sergeant Startup only shows it. To turn it off, open Task Scheduler, find the task and click Disable."));
-        else if (!item.CanChange)
+                "This app starts through Task Scheduler when you sign in, so Task Manager does not list it. Turning it off " +
+                "disables the task, the same as Disable in Task Scheduler. The task is never deleted, and Undo turns it on again."));
+        if (!item.CanChange)
             tags.Children.Add(Ui.Tag("Needs admin", "KhakiBrush", "KhakiTagBrush",
-                "This app starts for every user of this PC. Changing it needs admin rights, and this version of Sergeant Startup " +
-                "never asks for them. You can change it in Task Manager > Startup apps."));
+                "This app starts for every user of this PC, so changing it needs admin rights. Click the button and " +
+                "Sergeant Startup explains Admin Mode first. Nothing changes until you allow it."));
         if (!item.FileExists)
             tags.Children.Add(Ui.Tag("Program missing", "WarnBrush", "WarnTagBrush",
                 "The program file is not on this PC any more, so this entry does nothing at start."));
@@ -185,10 +185,13 @@ public sealed class AppsPage : Page
         action.MinWidth = 104;
         if (!item.CanChange)
         {
-            action.IsEnabled = false;
-            action.ToolTip = item.Source == StartupSource.Task
-                ? "Scheduled tasks are shown only. You can turn this one off in Task Scheduler."
-                : "Needs admin rights. This version changes only apps that start for your account.";
+            // The click explains Admin Mode first; nothing changes here.
+            action = Ui.Button(item.Enabled ? "Turn Off" : "Turn On",
+                (_, _) => AdminMode.Offer(Host, $"{item.Name} starts for every user of this PC."), "BaseButton",
+                "Needs admin rights. Click to see how Admin Mode works. Nothing changes without your OK.");
+            action.Margin = new Thickness(16, 0, 0, 0);
+            action.VerticalAlignment = VerticalAlignment.Center;
+            action.MinWidth = 104;
         }
 
         var row = new DockPanel();
@@ -257,16 +260,26 @@ public sealed class AppsPage : Page
         var text = on
             ? $"{list}\n\nIt will start with Windows again from the next sign-in."
             : $"{list}\n\nIt will not start with Windows any more. It still opens when you click it. Undo is on My Changes.";
+        if (items.Any(r => r.Item.Source == StartupSource.Task))
+            text += on
+                ? "\n\nA scheduled task is turned on again in Task Scheduler."
+                : "\n\nA scheduled task is disabled in Task Scheduler. It is not deleted.";
         if (Dialog.Ask(Host, title, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
 
         var done = new List<string>();
         var failed = new List<string>();
+        var needAdmin = new List<string>();
         foreach (var rated in items)
         {
             try
             {
                 StartupService.SetEnabled(rated.Item, on, Host.History);
                 done.Add(rated.Item.Name);
+            }
+            catch (NeedsAdminException ex)
+            {
+                Log.Warn("change", $"Needs admin: {ex.InnerException?.GetType().Name}");
+                needAdmin.Add(rated.Item.Name);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
             {
@@ -283,6 +296,10 @@ public sealed class AppsPage : Page
               $"If {(done.Count == 1 ? "it is" : "one is")} open now, it keeps running until you close it or restart the PC. Undo is on My Changes.";
         if (failed.Count > 0)
             result += (result.Length > 0 ? "\n\n" : "") + $"Windows did not allow the change for: {string.Join(", ", failed)}. Nothing was changed for {(failed.Count == 1 ? "it" : "them")}.";
-        Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", result);
+        if (done.Count > 0 || failed.Count > 0)
+            Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", result);
+        if (needAdmin.Count > 0)
+            AdminMode.Offer(Host, $"Windows locks {string.Join(", ", needAdmin)}. Nothing was changed for " +
+                                  $"{(needAdmin.Count == 1 ? "it" : "them")}.");
     }
 }

@@ -10,7 +10,9 @@ namespace SergeantStartup.App.Services;
 /// Reads the apps that start with Windows and turns them off or on. It uses the same places and the same
 /// "StartupApproved" switch as Task Manager's "Startup apps" page, so Task Manager always shows the same state.
 /// Nothing is deleted: turning an app off only flips its switch, and the old value is saved first for Undo.
-/// This version changes only the signed-in user's entries, so it never needs admin rights.
+/// Without admin rights it changes only the signed-in user's entries. Entries for all users need Admin Mode, which
+/// the user starts on purpose (see <see cref="AdminMode"/>). Scheduled tasks are turned off with the task's own
+/// on/off state, never deleted.
 /// </summary>
 public static class StartupService
 {
@@ -19,6 +21,15 @@ public static class StartupService
 
     /// <summary>Screenshot and preview mode: example apps, no registry reads or writes.</summary>
     public static bool Demo { get; set; }
+
+    /// <summary>True in Admin Mode (the program runs with admin rights). Never true in example mode.</summary>
+    public static bool IsAdmin { get; } = CheckAdmin();
+
+    private static bool CheckAdmin()
+    {
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return new System.Security.Principal.WindowsPrincipal(me).IsInRole(System.Security.Principal.WindowsBuiltInRole.Administrator);
+    }
 
     private static List<StartupItem>? _demoItems;
 
@@ -142,6 +153,7 @@ public static class StartupService
             Publisher = company,
             FileExists = exists,
             Enabled = enabled ?? ApprovedState.IsEnabled(ReadApproved(scope, source, key)),
+            AdminMode = IsAdmin && !Demo,
         };
     }
 
@@ -161,12 +173,12 @@ public static class StartupService
     // ---------- Change ----------
 
     /// <summary>
-    /// Turns one of the user's own entries on or off. The old switch value goes into the change history FIRST,
-    /// then the switch is written. Returns the saved change.
+    /// Turns an entry on or off. The old value goes into the change history FIRST, then the switch is written.
+    /// Returns the saved change. Throws <see cref="NeedsAdminException"/> when Windows needs admin rights for it.
     /// </summary>
     public static ChangeRecord SetEnabled(StartupItem item, bool on, ChangeHistory history)
     {
-        if (!item.CanChange) throw new InvalidOperationException("This entry starts for all users and needs admin rights.");
+        if (!item.CanChange) throw new NeedsAdminException();
 
         if (Demo)
         {
@@ -180,7 +192,10 @@ public static class StartupService
             return demo;
         }
 
-        using var approved = Registry.CurrentUser.CreateSubKey(ApprovedSubKey(item.Source), writable: true);
+        if (item.Source == StartupSource.Task) return SetTask(item.Key, item.Id, item.Name, on, history);
+
+        using var hive = RegistryKey.OpenBaseKey(HiveOf(item.Scope), RegistryView.Registry64);
+        using var approved = OpenApproved(hive, item.Source);
         var old = approved.GetValue(item.Key) as byte[];
         var value = on ? ApprovedState.On() : ApprovedState.Off(DateTime.UtcNow);
         var change = new ChangeRecord
@@ -193,16 +208,63 @@ public static class StartupService
             NewValue = Convert.ToBase64String(value),
         };
         history.Add(change);
-        approved.SetValue(item.Key, value, RegistryValueKind.Binary);
+        try
+        {
+            approved.SetValue(item.Key, value, RegistryValueKind.Binary);
+        }
+        catch
+        {
+            history.Remove(change); // nothing changed, so the history must not list it
+            throw;
+        }
         Log.Info("change", $"{change.Action}: {item.Id}");
         return change;
     }
 
-    /// <summary>Puts back the exact switch value from before a change.</summary>
+    private static ChangeRecord SetTask(string path, string id, string name, bool on, ChangeHistory history)
+    {
+        var old = ScheduledTasks.IsEnabled(path);
+        var change = new ChangeRecord
+        {
+            Time = DateTime.UtcNow,
+            ItemId = id,
+            Name = name,
+            TurnedOn = on,
+            OldValue = TaskSwitch.Value(old),
+            NewValue = TaskSwitch.Value(on),
+        };
+        history.Add(change);
+        try
+        {
+            ScheduledTasks.SetEnabled(path, on);
+        }
+        catch
+        {
+            history.Remove(change); // nothing changed, so the history must not list it
+            throw;
+        }
+        Log.Info("change", $"{change.Action}: scheduled task");
+        return change;
+    }
+
+    /// <summary>The StartupApproved key. Windows refuses write access to the all-users key without admin rights.</summary>
+    private static RegistryKey OpenApproved(RegistryKey hive, StartupSource source)
+    {
+        try
+        {
+            return hive.CreateSubKey(ApprovedSubKey(source), writable: true);
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            throw new NeedsAdminException(ex);
+        }
+    }
+
+    /// <summary>Puts back the exact value from before a change.</summary>
     public static void Undo(ChangeRecord change, ChangeHistory history)
     {
         var (scope, source, key) = ParseId(change.ItemId);
-        if (scope != StartupScope.CurrentUser) throw new InvalidOperationException("Only the user's own entries can change.");
+        if (scope != StartupScope.CurrentUser && !IsAdmin) throw new NeedsAdminException();
 
         if (Demo)
         {
@@ -211,7 +273,16 @@ public static class StartupService
             return;
         }
 
-        using var approved = Registry.CurrentUser.CreateSubKey(ApprovedSubKey(source), writable: true);
+        if (source == StartupSource.Task)
+        {
+            ScheduledTasks.SetEnabled(key, TaskSwitch.IsOn(change.OldValue));
+            history.MarkUndone(change);
+            Log.Info("change", $"Undo {change.Action}: scheduled task");
+            return;
+        }
+
+        using var hive = RegistryKey.OpenBaseKey(HiveOf(scope), RegistryView.Registry64);
+        using var approved = OpenApproved(hive, source);
         if (change.OldValue is null) approved.DeleteValue(key, throwOnMissingValue: false); // there was no switch before
         else approved.SetValue(key, Convert.FromBase64String(change.OldValue), RegistryValueKind.Binary);
         history.MarkUndone(change);
@@ -328,6 +399,38 @@ internal static class ScheduledTasks
         return new Found((string)task.Path, (string)task.Name, command, scope, enabled);
     }
 
+    /// <summary>The task's own on/off state now.</summary>
+    public static bool IsEnabled(string path) => WithTask(path, task => (bool)task.Enabled);
+
+    /// <summary>Turns the task on or off (the same as Disable / Enable in Task Scheduler). The task is never deleted.</summary>
+    public static void SetEnabled(string path, bool on) => WithTask(path, task => { task.Enabled = on; return true; });
+
+    private static T WithTask<T>(string path, Func<dynamic, T> work)
+    {
+        object? service = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("Schedule.Service") ?? throw new IOException("Task Scheduler is not there.");
+            service = Activator.CreateInstance(type);
+            dynamic scheduler = service!;
+            scheduler.Connect();
+            dynamic task = scheduler.GetFolder("\\").GetTask(path);
+            return work(task);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new NeedsAdminException(ex);
+        }
+        catch (COMException ex)
+        {
+            throw new IOException("Task Scheduler did not allow the change.", ex);
+        }
+        finally
+        {
+            if (service is not null) Marshal.FinalReleaseComObject(service);
+        }
+    }
+
     /// <summary>The task's user can be "name", "PC\\name" or a SID. Compared in memory only, never logged.</summary>
     private static bool IsMe(string user)
     {
@@ -400,4 +503,10 @@ internal static class DemoData
                 "Microsoft Corporation", on: false),
         };
     }
+}
+
+/// <summary>Windows needs admin rights for this change. The program then offers Admin Mode (the user decides).</summary>
+public sealed class NeedsAdminException : InvalidOperationException
+{
+    public NeedsAdminException(Exception? inner = null) : base("This change needs admin rights.", inner) { }
 }

@@ -81,7 +81,16 @@ public static class StartupTests
         Assert.True(!all.CanChange, "all users entry needs admin");
         Assert.True(mine.Id != all.Id, "ids differ");
         var task = mine with { Key = "\\MyTask", Source = StartupSource.Task };
-        Assert.True(!task.CanChange, "scheduled tasks are shown only");
+        Assert.True(task.CanChange, "own scheduled task can be tried without admin");
+        Assert.True(!(task with { Scope = StartupScope.AllUsers }).CanChange, "all users task needs Admin Mode");
+        Assert.True((all with { AdminMode = true }).CanChange, "Admin Mode unlocks all users entries");
+    }
+
+    public static void TaskSwitchKeepsTheOldState()
+    {
+        Assert.True(TaskSwitch.IsOn(TaskSwitch.Value(true)), "on");
+        Assert.True(!TaskSwitch.IsOn(TaskSwitch.Value(false)), "off");
+        Assert.Equal("AQ==", TaskSwitch.Value(true), "one byte");
     }
 }
 

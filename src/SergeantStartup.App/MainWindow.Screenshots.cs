@@ -91,6 +91,8 @@ public sealed partial class MainWindow
                 await SaveDialogAsync(Dialogs.ReportDialog.Create(this, isBug: true, Core.Pages.StartupApps),
                     Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-report.png"));
                 await SaveDialogAsync(CreateAbout(), Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-about.png"));
+                await SaveDialogAsync(AdminMode.CreateQuestion(this, "Epic Games Launcher starts for every user of this PC."),
+                    Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-admin.png"));
             }
             Log.Info("screenshots", "Done");
         }

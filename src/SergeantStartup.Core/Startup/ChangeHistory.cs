@@ -17,7 +17,10 @@ public sealed record ChangeRecord
     /// <summary>True when the change turned the entry on, false when it turned it off.</summary>
     public required bool TurnedOn { get; init; }
 
-    /// <summary>The StartupApproved value before the change (Base64), or null when there was none.</summary>
+    /// <summary>
+    /// The StartupApproved value before the change (Base64), or null when there was none.
+    /// For a scheduled task: <see cref="TaskSwitch"/> (the task's own on/off state).
+    /// </summary>
     public string? OldValue { get; init; }
 
     /// <summary>The value the change wrote (Base64).</summary>
@@ -59,6 +62,12 @@ public sealed class ChangeHistory
         Save();
     }
 
+    /// <summary>Takes out a change that did not happen (Windows refused it after the history was saved).</summary>
+    public void Remove(ChangeRecord change)
+    {
+        if (_changes.Remove(change)) Save();
+    }
+
     public void MarkUndone(ChangeRecord change)
     {
         change.Undone = true;
@@ -87,5 +96,17 @@ public sealed class ChangeHistory
             File.Copy(file, file + ".damaged", overwrite: true);
             return new();
         }
+    }
+}
+
+/// <summary>The on/off state of a scheduled task as it is kept in the change history (one byte: 1 = on, 0 = off).</summary>
+public static class TaskSwitch
+{
+    public static string Value(bool on) => Convert.ToBase64String(new[] { on ? (byte)1 : (byte)0 });
+
+    public static bool IsOn(string? value)
+    {
+        if (value is null) throw new InvalidDataException("The change history has no old state for this task.");
+        return Convert.FromBase64String(value) is [1];
     }
 }

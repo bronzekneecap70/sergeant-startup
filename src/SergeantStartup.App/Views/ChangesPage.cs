@@ -100,12 +100,17 @@ public sealed class ChangesPage : Page
 
         var done = new List<string>();
         var failed = new List<string>();
+        var needAdmin = new List<string>();
         foreach (var change in changes)
         {
             try
             {
                 StartupService.Undo(change, Host.History);
                 done.Add(change.Name);
+            }
+            catch (NeedsAdminException)
+            {
+                needAdmin.Add(change.Name);
             }
             catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
                                            or System.IO.IOException or System.IO.InvalidDataException or InvalidOperationException)
@@ -121,6 +126,10 @@ public sealed class ChangesPage : Page
         var text = done.Count == 0 ? "" : $"Put back: {string.Join(", ", done)}. The old setting is back.";
         if (failed.Count > 0)
             text += (text.Length > 0 ? "\n\n" : "") + $"Windows did not allow the change for: {string.Join(", ", failed)}.";
-        Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", text);
+        if (done.Count > 0 || failed.Count > 0)
+            Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", text);
+        if (needAdmin.Count > 0)
+            AdminMode.Offer(Host, $"Undo for {string.Join(", ", needAdmin)} needs admin rights. Nothing was changed for " +
+                                  $"{(needAdmin.Count == 1 ? "it" : "them")}.");
     }
 }

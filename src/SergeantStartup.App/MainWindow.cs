@@ -111,6 +111,15 @@ public sealed partial class MainWindow : Window
         _tagline.MaxWidth = 210;
         _tagline.HorizontalAlignment = HorizontalAlignment.Left;
         _brand.Children.Add(_tagline);
+        if (AdminMode.IsOn)
+        {
+            var admin = Ui.Tag("Admin Mode", "WarnBrush", "WarnTagBrush",
+                "Sergeant Startup runs with admin rights, so it can also change apps that start for every user and " +
+                "locked scheduled tasks. It still changes only what you click. Close the program to leave Admin Mode.");
+            admin.HorizontalAlignment = HorizontalAlignment.Left;
+            admin.Margin = new Thickness(0, 10, 0, 0);
+            _brand.Children.Add(admin);
+        }
         _note.Margin = new Thickness(0, 0, 0, 8);
     }
 
@@ -211,6 +220,15 @@ public sealed partial class MainWindow : Window
                 _mascot.Refresh();
                 RefreshMenu();
             });
+
+        if (AdminMode.IsOn)
+            Add("Admin Mode: On", "Sergeant Startup runs with admin rights. Close the program to leave Admin Mode.",
+                () => Dialog.Message(this, "Admin Mode is on",
+                    "To leave Admin Mode, close Sergeant Startup and open it again. Your changes and Undo stay."), close: true);
+        else
+            Add("Admin Mode: Off", "Restart with admin rights to change apps that start for every user. You see why first.",
+                () => AdminMode.Offer(this, "Admin Mode lets Sergeant Startup change apps that start for every user of this PC, " +
+                                            "and scheduled tasks that Windows locks."), close: true);
 
         var line = new Border { Height = 1.5, Margin = new Thickness(0, 4, 0, 10) };
         _menuItems.Children.Add(line.Color(Border.BackgroundProperty, "LineBrush"));
@@ -379,6 +397,11 @@ public sealed partial class MainWindow : Window
         Log.Info("app", $"Window {ActualWidth:0}x{ActualHeight:0}, holiday costume: {Art.Holiday}");
         _tabButtons[_apps].IsChecked = true;
         if (ScreenshotFolder is { } folder) _ = TakeScreenshotsAsync(folder);
+        else if (AdminMode.OtherAccount)
+            Dispatcher.BeginInvoke(() => Dialog.Message(this, "Admin Mode uses another account",
+                "Windows started Admin Mode as the admin account you typed in, not as your own account. So the list shows " +
+                "that account's own apps, plus the apps for every user. To change your own apps, close Admin Mode and " +
+                "open Sergeant Startup again."), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
     }
 
     public string CurrentPageName => _page?.Name ?? Core.Pages.StartupApps;
@@ -429,7 +452,7 @@ public sealed partial class MainWindow : Window
         var dialog = new Dialog(this, "About Sergeant Startup", 540);
         dialog.AddContent(AboutHeader());
         dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
-                       "Task Manager. It deletes nothing, keeps the old setting for Undo, and never asks for admin rights.", 14.5);
+                       "Task Manager. It deletes nothing, keeps the old setting for Undo, and asks for admin rights only when you start Admin Mode.", 14.5);
         dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
                        "Feature, and sends only the text you see. Your settings, change list and logs stay on this PC.", 14.5);
         dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");

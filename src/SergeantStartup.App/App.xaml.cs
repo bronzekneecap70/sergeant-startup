@@ -22,6 +22,7 @@ public partial class App : Application
         //   --screenshots <folder>  layout screenshots with example apps, then close (build machine and test .bat)
         //   --demo                  example apps instead of this PC's list (nothing is read or changed)
         //   --holiday=<name>        wear a holiday costume now (for example --holiday=halloween)
+        //   --admin-mode --for=<id> set by the program itself when the user starts Admin Mode
         var args = e.Args;
         for (var i = 0; i < args.Length; i++)
         {
@@ -35,6 +36,7 @@ public partial class App : Application
                 Art.Preview = Holidays.Parse(args[i]["--holiday=".Length..]);
         }
 
+        AdminMode.ReadArguments(args);
         Log.CleanUpOldFiles();
         Log.Info("app", $"Start, {AppInfo.DisplayVersion}, {AppInfo.WindowsVersion}, " +
                         $"{(Environment.Is64BitProcess ? "64" : "32")}-bit{(StartupService.Demo ? ", example data" : "")}" +

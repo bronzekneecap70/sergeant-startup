@@ -12,7 +12,7 @@ public enum StartupSource
     /// <summary>A file or shortcut in a Startup folder.</summary>
     StartupFolder,
 
-    /// <summary>A Task Scheduler task that starts at sign-in. Shown only; this version does not change tasks.</summary>
+    /// <summary>A Task Scheduler task that starts at sign-in. Turning it off disables the task; it is never deleted.</summary>
     Task,
 }
 
@@ -60,11 +60,14 @@ public sealed record StartupItem
     /// <summary>A stable name for this entry, used by the change history.</summary>
     public string Id => $"{Scope}/{Source}/{Key}";
 
+    /// <summary>True when the program runs in Admin Mode (the user restarted it with admin rights).</summary>
+    public bool AdminMode { get; init; }
+
     /// <summary>
-    /// This version changes only Run and Startup folder entries of the signed-in user (no admin rights needed).
-    /// Scheduled tasks are shown only: Task Manager does not switch them either.
+    /// Entries of the signed-in user can change without admin rights. Entries for all users need Admin Mode.
+    /// (A task of the user's own can still be locked by Windows: then the change fails and Admin Mode is offered.)
     /// </summary>
-    public bool CanChange => Scope == StartupScope.CurrentUser && Source != StartupSource.Task;
+    public bool CanChange => AdminMode || Scope == StartupScope.CurrentUser;
 
     /// <summary>The program file name, for example "steam.exe", or an empty text.</summary>
     public string FileName => string.IsNullOrEmpty(FilePath) ? "" : Path.GetFileName(FilePath);
