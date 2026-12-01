@@ -165,8 +165,8 @@ public sealed class ShakyText : FrameworkElement
                 if (_shake)
                 {
                     var hash = unchecked((uint)(index * 7919 + (_tick + index) * 104729) * 2654435761u);
-                    dx = ((int)(hash % 3) - 1) * unit * 0.6;
-                    dy = ((int)((hash >> 8) % 3) - 1) * unit * 0.8;
+                    dx = ((int)(hash % 3) - 1) * unit * 0.4;
+                    dy = ((int)((hash >> 8) % 3) - 1) * unit * 0.6;
                 }
                 dc.DrawText(Glyph(c), new Point(col * advance + dx, row * LineHeight + dy));
             }

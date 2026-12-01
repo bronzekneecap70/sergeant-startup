@@ -74,7 +74,7 @@ public sealed partial class MainWindow : Window
         UseLayoutRounding = true;
         WindowStartupLocation = WindowStartupLocation.Manual;
         FontFamily = Ui.Font("BodyFont");
-        this.Color(BackgroundProperty, "BgBrush");
+        this.Color(BackgroundProperty, "BgBrush").Color(ForegroundProperty, "TextBrush");
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
 
         History = StartupService.Demo ? DemoHistory() : new ChangeHistory(AppData.ChangesFile);

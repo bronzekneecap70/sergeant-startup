@@ -66,6 +66,9 @@ public sealed class ReportDialog : Dialog
 
     public static void Show(Window owner, bool isBug, string page) => new ReportDialog(owner, isBug, page).ShowAndWait();
 
+    /// <summary>A report window that is not shown yet (screenshots).</summary>
+    internal static ReportDialog Create(Window owner, bool isBug, string page) => new(owner, isBug, page);
+
     private static StackPanel Field(string label, Control box)
     {
         var panel = new StackPanel { Margin = new Thickness(0, 0, 0, 12) };

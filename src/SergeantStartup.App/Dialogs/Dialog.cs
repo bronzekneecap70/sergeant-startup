@@ -31,7 +31,8 @@ public class Dialog : Window
         MaxHeight = SystemParameters.WorkArea.Height * 0.92;
         Title = title;
         UseLayoutRounding = true;
-        this.Color(BackgroundProperty, "BgBrush");
+        FontFamily = Ui.Font("BodyFont");
+        this.Color(BackgroundProperty, "BgBrush").Color(ForegroundProperty, "TextBrush");
 
         var stripe = new UniformGrid4();
         var titleBlock = Ui.Title(title, 22);

@@ -67,6 +67,16 @@ public sealed partial class MainWindow
                     Save(root, Path.Combine(folder, $"{sizeName}-{ThemeName(theme)}-menu.png"));
                     _menu.IsOpen = false;
                 }
+
+                // The pop-ups, once per theme: the question before a change, and Report a Bug.
+                var confirm = new Dialogs.Dialog(this, "Turn off 3 apps?");
+                confirm.AddText("•  Steam\n•  Discord\n•  Spotify\n\nThey will not start with Windows any more. " +
+                                "They still open when you click them. Undo is on My Changes.");
+                confirm.AddButton("Turn Off", primary: true);
+                confirm.AddButton("Cancel");
+                await SaveDialogAsync(confirm, Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-confirm.png"));
+                await SaveDialogAsync(Dialogs.ReportDialog.Create(this, isBug: true, Core.Pages.StartupApps),
+                    Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-report.png"));
             }
             Log.Info("screenshots", "Done");
         }
@@ -101,6 +111,30 @@ public sealed partial class MainWindow
         encoder.Frames.Add(BitmapFrame.Create(bitmap));
         using var file = File.Create(path);
         encoder.Save(file);
+    }
+
+    private async Task SaveDialogAsync(Window dialog, string path)
+    {
+        dialog.ShowActivated = false;
+        dialog.Show();
+        Theme.ColorTitleBar(dialog);
+        await Task.Delay(700);
+        if (dialog.Content is FrameworkElement content)
+        {
+            dialog.UpdateLayout();
+            var size = new Rect(0, 0, content.ActualWidth, content.ActualHeight);
+            var visual = new DrawingVisual();
+            using (var dc = visual.RenderOpen())
+            {
+                dc.DrawRectangle(dialog.Background, null, size);
+                dc.DrawImage(Render(content, size.Width, size.Height), size);
+            }
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(Render(visual, size.Width, size.Height)));
+            using var file = File.Create(path);
+            encoder.Save(file);
+        }
+        dialog.Close();
     }
 
     private static RenderTargetBitmap Render(Visual visual, double width, double height)

@@ -37,10 +37,8 @@
         <FontFamily x:Key="BodyStrongFont">pack://application:,,,/Assets/Fonts/#Saira Sgt SemiBold</FontFamily>
         <FontFamily x:Key="PixelFont">pack://application:,,,/Assets/Fonts/#Press Start 2P</FontFamily>
 
-        <Style TargetType="TextBlock">
-            <Setter Property="Foreground" Value="{DynamicResource TextBrush}"/>
-            <Setter Property="FontFamily" Value="{StaticResource BodyFont}"/>
-        </Style>
+        <!-- No implicit TextBlock style: it would also restyle the text inside buttons and tabs. Windows set the
+             body font and text color, and the parts inherit them. -->
 
         <!-- Hover help: card colors, text wraps -->
         <Style TargetType="ToolTip">
