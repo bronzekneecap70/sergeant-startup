@@ -1,0 +1,254 @@
+using System.Windows;
+using System.Windows.Controls;
+using SergeantStartup.App.Controls;
+using SergeantStartup.App.Services;
+using SergeantStartup.App.Windows;
+using SergeantStartup.Core;
+using SergeantStartup.Core.Advice;
+using SergeantStartup.Core.Startup;
+
+namespace SergeantStartup.App.Views;
+
+/// <summary>
+/// "Startup Apps": every app that starts with Windows, the Sergeant's verdict and boot cost for each, and one
+/// button to turn it off or on. "Show Details" shows the command and where it starts from (dive deeper).
+/// </summary>
+public sealed class AppsPage : Page
+{
+    private const string PageInfo =
+        "These apps start by themselves when you sign in to Windows, and each one makes the start a bit slower. " +
+        "Turning an app off does not delete it: it still opens when you click it, and you can turn it on again at any time " +
+        "(Undo is on My Changes). This is the same switch as Task Manager > Startup apps.";
+
+    private readonly AppCatalog _catalog;
+    private readonly StackPanel _list = new();
+    private readonly TextBlock _summary = Ui.Text("", 15, "MutedBrush");
+    private readonly Button _turnOffSuggested;
+    private readonly Button _details;
+    private bool _showDetails;
+    private List<RatedItem> _items = new();
+
+    public AppsPage(MainWindow host, AppCatalog catalog) : base(host)
+    {
+        _catalog = catalog;
+        _details = Ui.Button("Show Details", (_, _) => ToggleDetails(), "GhostButton",
+            "Shows each app's command and where Windows starts it from.");
+        _details.Margin = new Thickness(0, 6, 0, 0);
+        _details.HorizontalAlignment = HorizontalAlignment.Left;
+
+        var header = Ui.Header(Core.Pages.StartupApps, PageInfo, _summary);
+        header.Children.Add(_details);
+        Content.Children.Add(Layout(header, _list));
+
+        FooterLine.Text = "Turning off is safe: the app still opens when you click it.";
+        _turnOffSuggested = Ui.Button("Turn Off Suggested", (_, _) => TurnOffSuggested(), "PrimaryButton",
+            "Turns off every app marked TURN OFF. You see the list first.");
+        FooterButtons.Children.Add(Ui.Button("Scan Again", (_, _) => Host.Say(Refresh()), tooltip: "Reads the list of startup apps again."));
+        FooterButtons.Children.Add(_turnOffSuggested);
+    }
+
+    public override string Name => Core.Pages.StartupApps;
+
+    public override string Open() => Refresh();
+
+    /// <summary>Reads the list again and returns what the Sergeant says about it.</summary>
+    public string Refresh()
+    {
+        try
+        {
+            _items = StartupService.Scan()
+                .Select(i => new RatedItem(i with { Name = _catalog.KnownName(i) ?? i.Name }, _catalog.Rate(i)))
+                .ToList();
+        }
+        catch (Exception ex) when (ex is System.IO.IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            Log.Error("scan", ex);
+            _items = new();
+        }
+        _items = Order.Sort(_items).ToList();
+        Build();
+        var suggested = _items.Count(r => r.IsSuggested);
+        return Sayings.ForApps(suggested, _items.Count(r => r.Item.Enabled));
+    }
+
+    private void ToggleDetails()
+    {
+        _showDetails = !_showDetails;
+        _details.Content = _showDetails ? "Hide Details" : "Show Details";
+        Build();
+    }
+
+    private void Build()
+    {
+        _summary.Text = Order.Summary(_items);
+        var suggested = _items.Count(r => r.IsSuggested);
+        _turnOffSuggested.Content = suggested > 0 ? $"Turn Off Suggested ({suggested})" : "Turn Off Suggested";
+        _turnOffSuggested.IsEnabled = suggested > 0;
+        _turnOffSuggested.ToolTip = suggested > 0
+            ? "Turns off every app marked TURN OFF. You see the list first."
+            : "Nothing to turn off: no app here is marked TURN OFF.";
+
+        _list.Children.Clear();
+        if (_items.Count == 0)
+        {
+            _list.Children.Add(Ui.Card(Ui.Text("No apps start with Windows for your account. Nothing to do here.", 15)));
+            return;
+        }
+
+        var offHeaderAdded = false;
+        foreach (var rated in _items)
+        {
+            if (!rated.Item.Enabled && !offHeaderAdded)
+            {
+                var label = Ui.Title("Turned Off", 16, "MutedBrush");
+                label.Margin = new Thickness(0, 12, 0, 8);
+                label.ToolTip = "These apps do not start with Windows now. They still open when you click them.";
+                _list.Children.Add(label);
+                offHeaderAdded = true;
+            }
+            _list.Children.Add(Row(rated));
+        }
+    }
+
+    private Border Row(RatedItem rated)
+    {
+        var item = rated.Item;
+        var advice = rated.Advice;
+
+        var name = Ui.Text(item.Name, 17, strong: true);
+        var about = Ui.Text(string.Join("  ·  ", new[] { item.Publisher, advice.Kind }.Where(s => !string.IsNullOrWhiteSpace(s))), 13.5, "MutedBrush");
+        about.Margin = new Thickness(0, 1, 0, 8);
+
+        var tags = new WrapPanel();
+        tags.Children.Add(VerdictTag(advice, item));
+        tags.Children.Add(ImpactTag(advice.Impact));
+        if (!item.CanChange)
+            tags.Children.Add(Ui.Tag("Needs admin", "KhakiBrush", "KhakiTagBrush",
+                "This app starts for every user of this PC. Changing it needs admin rights, and this version of Sergeant Startup " +
+                "never asks for them. You can change it in Task Manager > Startup apps."));
+        if (!item.FileExists)
+            tags.Children.Add(Ui.Tag("Program missing", "WarnBrush", "WarnTagBrush",
+                "The program file is not on this PC any more, so this entry does nothing at start."));
+
+        var left = new StackPanel();
+        left.Children.Add(name);
+        left.Children.Add(about);
+        left.Children.Add(tags);
+        if (_showDetails)
+        {
+            var why = Ui.Text(advice.Why, 13.5);
+            why.Margin = new Thickness(0, 4, 0, 6);
+            left.Children.Add(why);
+            left.Children.Add(Detail("Command", item.Command));
+            left.Children.Add(Detail("Starts from", Where(item)));
+        }
+        else
+        {
+            name.ToolTip = advice.Why;
+        }
+
+        var action = item.Enabled
+            ? Ui.Button("Turn Off", (_, _) => Change(new[] { rated }, on: false), rated.IsSuggested ? "PrimaryButton" : "BaseButton")
+            : Ui.Button("Turn On", (_, _) => Change(new[] { rated }, on: true));
+        action.Margin = new Thickness(16, 0, 0, 0);
+        action.VerticalAlignment = VerticalAlignment.Center;
+        action.MinWidth = 104;
+        if (!item.CanChange)
+        {
+            action.IsEnabled = false;
+            action.ToolTip = "Needs admin rights. This version changes only apps that start for your account.";
+        }
+
+        var row = new DockPanel();
+        DockPanel.SetDock(action, Dock.Right);
+        row.Children.Add(action);
+        row.Children.Add(left);
+
+        var card = Ui.Card(row);
+        if (!item.Enabled) card.Opacity = 0.82;
+        return card;
+    }
+
+    private static TextBlock Detail(string label, string value)
+    {
+        var text = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 13, Margin = new Thickness(0, 0, 0, 2) };
+        text.Inlines.Add(new System.Windows.Documents.Run(label + ": ") { FontFamily = Ui.Font("BodyStrongFont") });
+        text.Inlines.Add(new System.Windows.Documents.Run(value));
+        return text.Color(TextBlock.ForegroundProperty, "MutedBrush");
+    }
+
+    private static string Where(StartupItem item)
+    {
+        var who = item.Scope == StartupScope.CurrentUser ? "your account" : "all users";
+        return item.Source switch
+        {
+            StartupSource.StartupFolder => $"Startup folder ({who})",
+            StartupSource.Registry32 => $"Registry, 32-bit Run list ({who})",
+            _ => $"Registry, Run list ({who})",
+        };
+    }
+
+    private static Border VerdictTag(AppAdvice advice, StartupItem item) => advice.Verdict switch
+    {
+        Verdict.TurnOff => Ui.Tag(item.Enabled ? "Turn off" : "Off is fine", "BadBrush", "BadTagBrush",
+            advice.Why + " The app still opens when you click it."),
+        Verdict.Keep => Ui.Tag("Keep", "OkBrush", "OkTagBrush", advice.Why),
+        _ => Ui.Tag("Your call", "WarnBrush", "WarnTagBrush", advice.Why),
+    };
+
+    private static Border ImpactTag(Impact impact)
+    {
+        const string about = "How much this app slows the start of Windows. It is an estimate from Sergeant Startup's app list, " +
+                             "not a measurement on your PC.";
+        return impact switch
+        {
+            Impact.High => Ui.Tag("Boot cost: high", "BadBrush", "KhakiTagBrush", "High: " + about),
+            Impact.Medium => Ui.Tag("Boot cost: medium", "WarnBrush", "KhakiTagBrush", "Medium: " + about),
+            Impact.Low => Ui.Tag("Boot cost: low", "OkBrush", "KhakiTagBrush", "Low: " + about),
+            _ => Ui.Tag("Boot cost: not rated", "MutedBrush", "KhakiTagBrush", "This app is not on the list, so there is no estimate. " + about),
+        };
+    }
+
+    private void TurnOffSuggested() => Change(_items.Where(r => r.IsSuggested).ToList(), on: false);
+
+    /// <summary>Asks first (the pop-up lists every change), changes, then says what happened in an OK pop-up.</summary>
+    private void Change(IReadOnlyList<RatedItem> items, bool on)
+    {
+        items = items.Where(r => r.Item.CanChange && r.Item.Enabled != on).ToList();
+        if (items.Count == 0) return;
+
+        var list = string.Join("\n", items.Select(r => "•  " + r.Item.Name));
+        var title = on
+            ? (items.Count == 1 ? $"Turn on {items[0].Item.Name}?" : $"Turn on {items.Count} apps?")
+            : (items.Count == 1 ? $"Turn off {items[0].Item.Name}?" : $"Turn off {items.Count} apps?");
+        var text = on
+            ? $"{list}\n\nIt will start with Windows again from the next sign-in."
+            : $"{list}\n\nIt will not start with Windows any more. It still opens when you click it. Undo is on My Changes.";
+        if (Dialog.Ask(Host, title, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
+
+        var done = new List<string>();
+        var failed = new List<string>();
+        foreach (var rated in items)
+        {
+            try
+            {
+                StartupService.SetEnabled(rated.Item, on, Host.History);
+                done.Add(rated.Item.Name);
+            }
+            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+            {
+                Log.Error("change", ex);
+                failed.Add(rated.Item.Name);
+            }
+        }
+
+        Refresh();
+        Host.Say(on ? Sayings.TurnedOn : Sayings.TurnedOff(done.Count));
+        var result = done.Count == 0 ? "" : on
+            ? $"Turned on: {string.Join(", ", done)}. {(done.Count == 1 ? "It starts" : "They start")} with Windows again from the next sign-in."
+            : $"Turned off: {string.Join(", ", done)}. {(done.Count == 1 ? "It does" : "They do")} not start with Windows any more. Undo is on My Changes.";
+        if (failed.Count > 0)
+            result += (result.Length > 0 ? "\n\n" : "") + $"Windows did not allow the change for: {string.Join(", ", failed)}. Nothing was changed for {(failed.Count == 1 ? "it" : "them")}.";
+        Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", result);
+    }
+}

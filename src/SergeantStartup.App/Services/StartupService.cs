@@ -1,0 +1,291 @@
+using System.Diagnostics;
+using System.IO;
+using System.Runtime.InteropServices;
+using Microsoft.Win32;
+using SergeantStartup.Core.Startup;
+
+namespace SergeantStartup.App.Services;
+
+/// <summary>
+/// Reads the apps that start with Windows and turns them off or on. It uses the same places and the same
+/// "StartupApproved" switch as Task Manager's "Startup apps" page, so Task Manager always shows the same state.
+/// Nothing is deleted: turning an app off only flips its switch, and the old value is saved first for Undo.
+/// This version changes only the signed-in user's entries, so it never needs admin rights.
+/// </summary>
+public static class StartupService
+{
+    private const string RunPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
+    private const string ApprovedPath = @"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved";
+
+    /// <summary>Screenshot and preview mode: example apps, no registry reads or writes.</summary>
+    public static bool Demo { get; set; }
+
+    private static List<StartupItem>? _demoItems;
+
+    // ---------- Read ----------
+
+    public static List<StartupItem> Scan()
+    {
+        if (Demo) return _demoItems ??= DemoData.Items();
+
+        var items = new List<StartupItem>();
+        ReadRun(items, RegistryHive.CurrentUser, RegistryView.Default, StartupScope.CurrentUser, StartupSource.Registry);
+        ReadRun(items, RegistryHive.LocalMachine, RegistryView.Registry64, StartupScope.AllUsers, StartupSource.Registry);
+        ReadRun(items, RegistryHive.LocalMachine, RegistryView.Registry32, StartupScope.AllUsers, StartupSource.Registry32);
+        ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.Startup), StartupScope.CurrentUser);
+        ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StartupScope.AllUsers);
+        Log.Info("scan", $"{items.Count} startup entries, {items.Count(i => i.Enabled)} on, " +
+                         $"{items.Count(i => i.Scope == StartupScope.AllUsers)} for all users");
+        return items;
+    }
+
+    private static string ApprovedSubKey(StartupSource source) => source switch
+    {
+        StartupSource.Registry => ApprovedPath + @"\Run",
+        StartupSource.Registry32 => ApprovedPath + @"\Run32",
+        _ => ApprovedPath + @"\StartupFolder",
+    };
+
+    private static RegistryHive HiveOf(StartupScope scope) =>
+        scope == StartupScope.CurrentUser ? RegistryHive.CurrentUser : RegistryHive.LocalMachine;
+
+    private static byte[]? ReadApproved(StartupScope scope, StartupSource source, string key)
+    {
+        try
+        {
+            using var hive = RegistryKey.OpenBaseKey(HiveOf(scope), RegistryView.Registry64);
+            using var approved = hive.OpenSubKey(ApprovedSubKey(source));
+            return approved?.GetValue(key) as byte[];
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            return null;
+        }
+    }
+
+    private static void ReadRun(List<StartupItem> items, RegistryHive hiveName, RegistryView view, StartupScope scope, StartupSource source)
+    {
+        try
+        {
+            using var hive = RegistryKey.OpenBaseKey(hiveName, view);
+            using var run = hive.OpenSubKey(RunPath);
+            if (run is null) return;
+            foreach (var name in run.GetValueNames())
+            {
+                if (name.Length == 0) continue; // the "(Default)" value is not an app
+                var raw = run.GetValue(name, null, RegistryValueOptions.DoNotExpandEnvironmentNames)?.ToString() ?? "";
+                if (raw.Trim().Length == 0) continue;
+                items.Add(Describe(name, Environment.ExpandEnvironmentVariables(raw), source, scope, fallbackName: name));
+            }
+        }
+        catch (Exception ex) when (ex is System.Security.SecurityException or UnauthorizedAccessException or IOException)
+        {
+            Log.Warn("scan", $"Could not read {scope} {source}: {ex.GetType().Name}");
+        }
+    }
+
+    private static void ReadFolder(List<StartupItem> items, string folder, StartupScope scope)
+    {
+        try
+        {
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return;
+            foreach (var file in Directory.GetFiles(folder))
+            {
+                var fileName = Path.GetFileName(file);
+                if (fileName.Equals("desktop.ini", StringComparison.OrdinalIgnoreCase)) continue;
+                var command = file.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) && Shortcut.Read(file) is { } target
+                    ? $"\"{target.Path}\" {target.Arguments}".Trim()
+                    : $"\"{file}\"";
+                items.Add(Describe(fileName, command, StartupSource.StartupFolder, scope,
+                    fallbackName: Path.GetFileNameWithoutExtension(file), preferFallback: true));
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or IOException)
+        {
+            Log.Warn("scan", $"Could not read the {scope} Startup folder: {ex.GetType().Name}");
+        }
+    }
+
+    private static StartupItem Describe(string key, string command, StartupSource source, StartupScope scope,
+        string fallbackName, bool preferFallback = false)
+    {
+        var program = Resolve(CommandLine.ProgramPart(command));
+        string? description = null, company = null;
+        var exists = true;
+        if (program is not null && Path.IsPathRooted(program))
+        {
+            exists = File.Exists(program);
+            if (exists)
+            {
+                try
+                {
+                    var info = FileVersionInfo.GetVersionInfo(program);
+                    description = string.IsNullOrWhiteSpace(info.FileDescription) ? null : info.FileDescription.Trim();
+                    company = string.IsNullOrWhiteSpace(info.CompanyName) ? null : info.CompanyName.Trim();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+            }
+        }
+
+        return new StartupItem
+        {
+            Key = key,
+            Source = source,
+            Scope = scope,
+            Name = preferFallback || description is null ? fallbackName : description,
+            Command = command,
+            FilePath = program,
+            Publisher = company,
+            FileExists = exists,
+            Enabled = ApprovedState.IsEnabled(ReadApproved(scope, source, key)),
+        };
+    }
+
+    /// <summary>A bare "app.exe" is looked up in the Windows folders, like Windows does at start.</summary>
+    private static string? Resolve(string? program)
+    {
+        if (string.IsNullOrWhiteSpace(program) || Path.IsPathRooted(program)) return program;
+        foreach (var folder in new[] { Environment.SystemDirectory, Environment.GetFolderPath(Environment.SpecialFolder.Windows) })
+        {
+            var candidate = Path.Combine(folder, program);
+            if (File.Exists(candidate)) return candidate;
+            if (!Path.HasExtension(candidate) && File.Exists(candidate + ".exe")) return candidate + ".exe";
+        }
+        return program; // not rooted: shown as it is, never called "missing"
+    }
+
+    // ---------- Change ----------
+
+    /// <summary>
+    /// Turns one of the user's own entries on or off. The old switch value goes into the change history FIRST,
+    /// then the switch is written. Returns the saved change.
+    /// </summary>
+    public static ChangeRecord SetEnabled(StartupItem item, bool on, ChangeHistory history)
+    {
+        if (!item.CanChange) throw new InvalidOperationException("This entry starts for all users and needs admin rights.");
+
+        if (Demo)
+        {
+            var demo = new ChangeRecord
+            {
+                Time = DateTime.UtcNow, ItemId = item.Id, Name = item.Name, TurnedOn = on,
+                OldValue = null, NewValue = Convert.ToBase64String(on ? ApprovedState.On() : ApprovedState.Off(DateTime.UtcNow)),
+            };
+            history.Add(demo);
+            ReplaceDemo(item.Id, on);
+            return demo;
+        }
+
+        using var approved = Registry.CurrentUser.CreateSubKey(ApprovedSubKey(item.Source), writable: true);
+        var old = approved.GetValue(item.Key) as byte[];
+        var value = on ? ApprovedState.On() : ApprovedState.Off(DateTime.UtcNow);
+        var change = new ChangeRecord
+        {
+            Time = DateTime.UtcNow,
+            ItemId = item.Id,
+            Name = item.Name,
+            TurnedOn = on,
+            OldValue = old is null ? null : Convert.ToBase64String(old),
+            NewValue = Convert.ToBase64String(value),
+        };
+        history.Add(change);
+        approved.SetValue(item.Key, value, RegistryValueKind.Binary);
+        Log.Info("change", $"{change.Action}: {item.Id}");
+        return change;
+    }
+
+    /// <summary>Puts back the exact switch value from before a change.</summary>
+    public static void Undo(ChangeRecord change, ChangeHistory history)
+    {
+        var (scope, source, key) = ParseId(change.ItemId);
+        if (scope != StartupScope.CurrentUser) throw new InvalidOperationException("Only the user's own entries can change.");
+
+        if (Demo)
+        {
+            history.MarkUndone(change);
+            ReplaceDemo(change.ItemId, !change.TurnedOn);
+            return;
+        }
+
+        using var approved = Registry.CurrentUser.CreateSubKey(ApprovedSubKey(source), writable: true);
+        if (change.OldValue is null) approved.DeleteValue(key, throwOnMissingValue: false); // there was no switch before
+        else approved.SetValue(key, Convert.FromBase64String(change.OldValue), RegistryValueKind.Binary);
+        history.MarkUndone(change);
+        Log.Info("change", $"Undo {change.Action}: {change.ItemId}");
+    }
+
+    private static (StartupScope Scope, StartupSource Source, string Key) ParseId(string id)
+    {
+        var parts = id.Split('/', 3);
+        if (parts.Length != 3 || !Enum.TryParse<StartupScope>(parts[0], out var scope) || !Enum.TryParse<StartupSource>(parts[1], out var source))
+            throw new InvalidDataException("The change history has an entry the program cannot read.");
+        return (scope, source, parts[2]);
+    }
+
+    private static void ReplaceDemo(string id, bool on)
+    {
+        if (_demoItems is null) return;
+        var at = _demoItems.FindIndex(i => i.Id == id);
+        if (at >= 0) _demoItems[at] = _demoItems[at] with { Enabled = on };
+    }
+}
+
+/// <summary>Reads the target of a .lnk shortcut (read only).</summary>
+internal static class Shortcut
+{
+    public static (string Path, string Arguments)? Read(string file)
+    {
+        object? shell = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("WScript.Shell");
+            if (type is null) return null;
+            shell = Activator.CreateInstance(type);
+            dynamic link = ((dynamic)shell!).CreateShortcut(file);
+            string path = link.TargetPath ?? "";
+            string arguments = link.Arguments ?? "";
+            Marshal.FinalReleaseComObject(link);
+            return path.Length == 0 ? null : (path, arguments);
+        }
+        catch (Exception ex) when (ex is COMException or InvalidCastException or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            return null;
+        }
+        finally
+        {
+            if (shell is not null) Marshal.FinalReleaseComObject(shell);
+        }
+    }
+}
+
+/// <summary>Example entries for screenshots and previews (--demo). They are not read from this PC.</summary>
+internal static class DemoData
+{
+    public static List<StartupItem> Items()
+    {
+        StartupItem Item(string key, string name, string command, string? publisher, StartupScope scope = StartupScope.CurrentUser,
+            bool on = true, StartupSource source = StartupSource.Registry) => new()
+        {
+            Key = key, Name = name, Command = command, FilePath = CommandLine.ProgramPart(command), Publisher = publisher,
+            Scope = scope, Source = source, Enabled = on,
+        };
+
+        return new List<StartupItem>
+        {
+            Item("Steam", "Steam", "\"C:\\Program Files (x86)\\Steam\\steam.exe\" -silent", "Valve Corporation"),
+            Item("Discord", "Discord", "C:\\Users\\Example\\AppData\\Local\\Discord\\Update.exe --processStart Discord.exe", "Discord Inc."),
+            Item("Spotify", "Spotify", "\"C:\\Users\\Example\\AppData\\Roaming\\Spotify\\Spotify.exe\" /minimized", "Spotify AB"),
+            Item("EpicGamesLauncher", "Epic Games Launcher", "\"C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win64\\EpicGamesLauncher.exe\" -silent",
+                "Epic Games, Inc.", StartupScope.AllUsers, source: StartupSource.Registry32),
+            Item("OneDrive", "OneDrive", "\"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe\" /background", "Microsoft Corporation"),
+            Item("LGHUB", "Logitech G HUB", "\"C:\\Program Files\\LGHUB\\lghub.exe\" --background", "Logitech"),
+            Item("Tray Helper", "Tray Helper", "\"C:\\Tools\\TrayHelper\\trayhelper.exe\"", null),
+            Item("RtkAudUService", "Realtek Audio", "\"C:\\Windows\\System32\\RtkAudUService64.exe\" -background", "Realtek Semiconductor",
+                StartupScope.AllUsers),
+            Item("SecurityHealth", "Windows Security", "C:\\Windows\\system32\\SecurityHealthSystray.exe", "Microsoft Corporation",
+                StartupScope.AllUsers),
+            Item("com.squirrel.Teams.Teams", "Microsoft Teams", "C:\\Users\\Example\\AppData\\Local\\Microsoft\\Teams\\Update.exe --processStart Teams.exe",
+                "Microsoft Corporation", on: false),
+        };
+    }
+}

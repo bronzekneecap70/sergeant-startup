@@ -1,0 +1,459 @@
+using System.Diagnostics;
+using System.IO;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using SergeantStartup.App.Controls;
+using SergeantStartup.App.Services;
+using SergeantStartup.App.Views;
+using SergeantStartup.App.Windows;
+using SergeantStartup.Core;
+using SergeantStartup.Core.Advice;
+using SergeantStartup.Core.Startup;
+
+namespace SergeantStartup.App;
+
+/// <summary>
+/// The main window, in the family layout: the name at the top left with Online/Offline and the gear next to it,
+/// the page tabs, the page in the middle, the Sergeant in his own column at the bottom right, and a footer with the
+/// page's buttons. In a tall or narrow window the sidebar turns into a top bar.
+/// </summary>
+public sealed partial class MainWindow : Window
+{
+    private const double WideLayoutMinWidth = 1150;
+
+    private readonly Grid _root = new();
+    private readonly Grid _body = new();
+    private readonly Border _sidebar = new() { Padding = new Thickness(22, 24, 22, 20), BorderThickness = new Thickness(0, 0, 1.5, 0) };
+    private readonly Border _topBar = new() { Padding = new Thickness(22, 16, 22, 12), BorderThickness = new Thickness(0, 0, 0, 1.5) };
+    private readonly StackPanel _sidebarTop = new();
+    private readonly StackPanel _sidebarBottom = new() { VerticalAlignment = VerticalAlignment.Bottom };
+    private readonly WrapPanel _topBarParts = new();
+
+    private readonly StackPanel _brand = new();
+    private readonly TextBlock _tagline = Ui.Text("I suggest. You give the orders.", 13.5, "KhakiBrush", strong: true);
+    private readonly StackPanel _status = new() { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 14, 0, 0) };
+    private readonly StackPanel _tabs = new() { Margin = new Thickness(0, 26, 0, 0) };
+    private readonly TextBlock _note = Ui.Text("I change only what you click. Undo is always on My Changes.", 13, "MutedBrush");
+    private readonly TextBlock _version = Ui.Text(AppInfo.DisplayVersion, 12.5, "MutedBrush");
+
+    private readonly Button _online = new();
+    private readonly TextBlock _onlineText = new() { FontSize = 13, VerticalAlignment = VerticalAlignment.Center };
+    private readonly Ellipse _onlineDot = new() { Width = 9, Height = 9, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center };
+    private readonly Button _gear = new();
+    private readonly Popup _menu = new();
+    private readonly StackPanel _menuItems = new();
+
+    private readonly ContentControl _pageHost = new() { Focusable = false };
+    private readonly Border _footer = new() { Padding = new Thickness(36, 12, 24, 6), BorderThickness = new Thickness(0, 1.5, 0, 0) };
+    private readonly ContentControl _footerLine = new() { Focusable = false, VerticalAlignment = VerticalAlignment.Center };
+    private readonly ContentControl _footerButtons = new() { Focusable = false };
+    private readonly MascotCorner _mascot = new();
+    private readonly ColumnDefinition _sidebarColumn = new() { Width = new GridLength(250) };
+    private readonly ColumnDefinition _mascotColumn = new() { Width = new GridLength(330) };
+    private readonly RowDefinition _topBarRow = new() { Height = GridLength.Auto };
+
+    private readonly AppsPage _apps;
+    private readonly ChangesPage _changes;
+    private readonly Dictionary<Views.Page, RadioButton> _tabButtons = new();
+    private Views.Page? _page;
+    private bool? _topMode;
+    private bool _greeted;
+
+    public ChangeHistory History { get; }
+
+    public MainWindow()
+    {
+        Title = "Sergeant Startup";
+        Width = 1280;
+        Height = 800;
+        MinWidth = 900;
+        MinHeight = 640;
+        UseLayoutRounding = true;
+        WindowStartupLocation = WindowStartupLocation.Manual;
+        FontFamily = Ui.Font("BodyFont");
+        this.Color(BackgroundProperty, "BgBrush");
+        TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+
+        History = StartupService.Demo ? DemoHistory() : new ChangeHistory(AppData.ChangesFile);
+        var catalog = AppCatalog.FromJson(AppData.ReadBuiltIn("data/apps.json"));
+        Log.Info("app", $"App list version {catalog.Version}, {catalog.Count} apps");
+
+        _apps = new AppsPage(this, catalog);
+        _changes = new ChangesPage(this);
+
+        BuildBrand();
+        BuildStatus();
+        BuildTabs();
+        BuildMenu();
+        BuildLayout();
+
+        FitToPrimaryScreen();
+        SourceInitialized += (_, _) => Theme.ColorTitleBar(this);
+        Loaded += OnLoaded;
+        Network.Changed += RefreshOnline;
+        RefreshOnline();
+    }
+
+    // ---------- Building the window ----------
+
+    private void BuildBrand()
+    {
+        var line1 = Ui.Title("Sergeant", 34);
+        var line2 = Ui.Title("Startup", 34, "AccentBrush");
+        line1.LineHeight = line2.LineHeight = 36;
+        line1.LineStackingStrategy = line2.LineStackingStrategy = LineStackingStrategy.BlockLineHeight;
+        _brand.Children.Add(line1);
+        _brand.Children.Add(line2);
+        _tagline.Margin = new Thickness(0, 8, 0, 0);
+        _tagline.MaxWidth = 210;
+        _tagline.HorizontalAlignment = HorizontalAlignment.Left;
+        _brand.Children.Add(_tagline);
+        _note.Margin = new Thickness(0, 0, 0, 8);
+    }
+
+    private void BuildStatus()
+    {
+        _onlineText.FontFamily = Ui.Font("TitleFont");
+        var pill = new StackPanel { Orientation = Orientation.Horizontal };
+        pill.Children.Add(_onlineDot);
+        pill.Children.Add(_onlineText);
+        _online.Content = pill;
+        _online.SetResourceReference(StyleProperty, "BaseButton");
+        _online.Padding = new Thickness(12, 6, 14, 6);
+        _online.Margin = new Thickness(0, 0, 8, 0);
+        _online.Click += (_, _) =>
+        {
+            Network.SetEnabled(!Network.Enabled);
+            Say(Network.Enabled ? Sayings.Online : Sayings.Offline);
+        };
+
+        _gear.Content = Ui.Gear(18, "KhakiBrush");
+        _gear.SetResourceReference(StyleProperty, "BaseButton");
+        _gear.Padding = new Thickness(8);
+        _gear.Margin = new Thickness(0);
+        _gear.ToolTip = "Settings: theme, holiday costumes, shaking text, Report a Bug, Request a Feature, logs.";
+        _gear.Click += (_, _) => { RefreshMenu(); _menu.IsOpen = true; };
+
+        _status.Children.Add(_online);
+        _status.Children.Add(_gear);
+    }
+
+    private void RefreshOnline()
+    {
+        _onlineText.Text = Network.Enabled ? "Online" : "Offline";
+        _onlineText.Color(TextBlock.ForegroundProperty, Network.Enabled ? "OkBrush" : "TextBrush");
+        _onlineDot.Color(Shape.FillProperty, Network.Enabled ? "OkBrush" : "BadBrush");
+        _online.ToolTip = Network.Explanation + (Network.Enabled && !Network.Connected ? " (No internet connection right now.)" : "") +
+                          " Click to switch.";
+    }
+
+    private void BuildTabs()
+    {
+        foreach (Views.Page page in new Views.Page[] { _apps, _changes })
+        {
+            var tab = new RadioButton { Content = page.Name, GroupName = "pages", Margin = new Thickness(0, 0, 0, 8) };
+            tab.SetResourceReference(StyleProperty, "TabButton");
+            tab.Checked += (_, _) => ShowPage(page);
+            _tabButtons[page] = tab;
+            _tabs.Children.Add(tab);
+        }
+        _tabButtons[_apps].ToolTip = "The apps that start with Windows, and what I suggest for each one.";
+        _tabButtons[_changes].ToolTip = "Everything you changed, with Undo.";
+    }
+
+    private void BuildMenu()
+    {
+        var card = new Border
+        {
+            Child = _menuItems,
+            Padding = new Thickness(12, 12, 12, 6),
+            BorderThickness = new Thickness(1.5),
+            CornerRadius = new CornerRadius(4),
+            MinWidth = 260,
+        };
+        card.Color(Border.BackgroundProperty, "CardBrush").Color(Border.BorderBrushProperty, "AccentBrush");
+        _menu.Child = card;
+        _menu.PlacementTarget = _gear;
+        _menu.Placement = PlacementMode.Bottom;
+        _menu.VerticalOffset = 6;
+        _menu.StaysOpen = false;
+        _menu.AllowsTransparency = true;
+    }
+
+    private void RefreshMenu()
+    {
+        _menuItems.Children.Clear();
+        var heading = Ui.Title("Settings", 13, "KhakiBrush");
+        heading.Margin = new Thickness(2, 0, 0, 10);
+        _menuItems.Children.Add(heading);
+
+        Add($"Theme: {Theme.ChoiceText}", "Same as Windows, Dark (Night watch) or Light (Parade ground). " +
+                                          "\"Same as Windows\" follows the Windows app color setting. The program only reads it.",
+            () => { Theme.Next(); RefreshMenu(); });
+        Add($"Holiday Costumes: {(Settings.Current.HolidayCostumes ? "On" : "Off")}",
+            "Around 8 holidays I wear a costume, from 7 days before to 1 day after. The date comes from your PC clock only.",
+            () =>
+            {
+                Settings.Current.HolidayCostumes = !Settings.Current.HolidayCostumes;
+                Settings.Current.Save();
+                _mascot.Refresh();
+                RefreshMenu();
+            });
+        Add($"Shaking Text: {(Settings.Current.ShakingText ? "On" : "Off")}",
+            "My speech bubble shakes because I yell. Turn it off if the moving letters bother you.",
+            () =>
+            {
+                Settings.Current.ShakingText = !Settings.Current.ShakingText;
+                Settings.Current.Save();
+                _mascot.Refresh();
+                RefreshMenu();
+            });
+
+        var line = new Border { Height = 1.5, Margin = new Thickness(0, 4, 0, 10) };
+        _menuItems.Children.Add(line.Color(Border.BackgroundProperty, "LineBrush"));
+
+        Add("Request a Feature", "Send an idea. You see the exact text before it is sent.",
+            () => ReportDialog.Show(this, isBug: false, CurrentPageName), close: true);
+        Add("Report a Bug", "Tell us what went wrong. You see the exact text before it is sent, and you choose if the log goes with it.",
+            () => ReportDialog.Show(this, isBug: true, CurrentPageName), close: true);
+        Add("Open Logs Folder", "The log lists what the program did, for 7 days. It stays on your PC and holds no user or PC name.",
+            OpenLogs, close: true);
+        Add("About Sergeant Startup", "Version, privacy and licenses.", ShowAbout, close: true);
+
+        void Add(string text, string tooltip, Action action, bool close = false)
+        {
+            var button = Ui.Button(text, (_, _) =>
+            {
+                if (close) _menu.IsOpen = false;
+                action();
+            }, "MenuButton", tooltip);
+            _menuItems.Children.Add(button);
+        }
+    }
+
+    private void BuildLayout()
+    {
+        // Sidebar (wide window) and top bar (tall or narrow window) hold the same parts.
+        _sidebar.Color(Border.BackgroundProperty, "SidebarBrush").Color(Border.BorderBrushProperty, "LineBrush");
+        _topBar.Color(Border.BackgroundProperty, "SidebarBrush").Color(Border.BorderBrushProperty, "LineBrush");
+        var sidebarDock = new DockPanel { LastChildFill = true };
+        DockPanel.SetDock(_sidebarBottom, Dock.Bottom);
+        sidebarDock.Children.Add(_sidebarBottom);
+        sidebarDock.Children.Add(_sidebarTop);
+        _sidebar.Child = sidebarDock;
+        _topBar.Child = _topBarParts;
+
+        _body.ColumnDefinitions.Add(_sidebarColumn);
+        _body.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+        _body.ColumnDefinitions.Add(_mascotColumn);
+        _body.RowDefinitions.Add(_topBarRow);
+        _body.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _body.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+
+        Grid.SetRowSpan(_sidebar, 3);
+        Grid.SetColumnSpan(_topBar, 3);
+
+        _pageHost.Margin = new Thickness(36, 28, 20, 12);
+        Grid.SetRow(_pageHost, 1);
+        Grid.SetColumn(_pageHost, 1);
+
+        _mascot.Margin = new Thickness(0, 12, 22, 10);
+        Grid.SetRow(_mascot, 1);
+        Grid.SetColumn(_mascot, 2);
+
+        var footerDock = new DockPanel();
+        DockPanel.SetDock(_footerButtons, Dock.Right);
+        footerDock.Children.Add(_footerButtons);
+        footerDock.Children.Add(_footerLine);
+        _footer.Child = footerDock;
+        _footer.Color(Border.BackgroundProperty, "SidebarBrush").Color(Border.BorderBrushProperty, "LineBrush");
+        Grid.SetRow(_footer, 2);
+        Grid.SetColumn(_footer, 1);
+        Grid.SetColumnSpan(_footer, 2);
+
+        _body.Children.Add(_sidebar);
+        _body.Children.Add(_topBar);
+        _body.Children.Add(_pageHost);
+        _body.Children.Add(_mascot);
+        _body.Children.Add(_footer);
+
+        _root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        _root.RowDefinitions.Add(new RowDefinition { Height = new GridLength(1, GridUnitType.Star) });
+        _root.Children.Add(new UniformGrid4());
+        Grid.SetRow(_body, 1);
+        _root.Children.Add(_body);
+        _root.SizeChanged += (_, e) => OnRootSizeChanged(e.NewSize);
+        Content = _root;
+        UseLayout(top: false);
+    }
+
+    /// <summary>The root of the window content (the screenshots draw it).</summary>
+    private Grid RootGrid => _root;
+
+    private void OnRootSizeChanged(Size size)
+    {
+        _mascot.FitTo(size.Height);
+        _mascotColumn.Width = new GridLength(_mascot.NeededWidth + 22);
+        var top = size.Height > size.Width || size.Width < WideLayoutMinWidth;
+        if (top != _topMode) UseLayout(top);
+    }
+
+    /// <summary>Moves the name, status and tabs between the sidebar (wide window) and the top bar (tall or narrow window).</summary>
+    private void UseLayout(bool top)
+    {
+        _topMode = top;
+        foreach (var part in new FrameworkElement[] { _brand, _status, _tabs, _note, _version })
+            if (part.Parent is Panel parent) parent.Children.Remove(part);
+
+        if (top)
+        {
+            _sidebarColumn.Width = new GridLength(0);
+            _sidebar.Visibility = Visibility.Collapsed;
+            _topBar.Visibility = Visibility.Visible;
+            Grid.SetColumn(_footer, 0);
+            Grid.SetColumnSpan(_footer, 3);
+
+            var left = new StackPanel { Margin = new Thickness(0, 0, 36, 6) };
+            left.Children.Add(_brand);
+            left.Children.Add(_status);
+            _status.Margin = new Thickness(0, 12, 0, 0);
+            _tabs.Orientation = Orientation.Horizontal;
+            _tabs.Margin = new Thickness(0, 4, 0, 0);
+            _tabs.VerticalAlignment = VerticalAlignment.Top;
+            foreach (var tab in _tabButtons.Values) tab.Margin = new Thickness(0, 0, 8, 8);
+            var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top };
+            right.Children.Add(_tabs);
+            _version.Margin = new Thickness(2, 6, 0, 0);
+            right.Children.Add(_version);
+            _topBarParts.Children.Clear();
+            _topBarParts.Children.Add(left);
+            _topBarParts.Children.Add(right);
+        }
+        else
+        {
+            _sidebarColumn.Width = new GridLength(250);
+            _sidebar.Visibility = Visibility.Visible;
+            _topBar.Visibility = Visibility.Collapsed;
+            _topBarParts.Children.Clear();
+            Grid.SetColumn(_footer, 1);
+            Grid.SetColumnSpan(_footer, 2);
+
+            _status.Margin = new Thickness(0, 16, 0, 0);
+            _tabs.Orientation = Orientation.Vertical;
+            _tabs.Margin = new Thickness(0, 28, 0, 0);
+            foreach (var tab in _tabButtons.Values) tab.Margin = new Thickness(0, 0, 0, 8);
+            _sidebarTop.Children.Add(_brand);
+            _sidebarTop.Children.Add(_status);
+            _sidebarTop.Children.Add(_tabs);
+            _version.Margin = new Thickness(0);
+            _sidebarBottom.Children.Add(_note);
+            _sidebarBottom.Children.Add(_version);
+        }
+    }
+
+    /// <summary>Opens on the primary monitor, centered. On a tall (vertical) monitor the window starts tall.</summary>
+    private void FitToPrimaryScreen()
+    {
+        var area = SystemParameters.WorkArea; // the primary monitor
+        if (area.Height > area.Width)
+        {
+            Width = Math.Max(MinWidth, Math.Min(area.Width * 0.96, 1100));
+            Height = Math.Max(MinHeight, area.Height * 0.9);
+        }
+        else
+        {
+            Width = Math.Max(MinWidth, Math.Min(Width, area.Width * 0.96));
+            Height = Math.Max(MinHeight, Math.Min(Height, area.Height * 0.94));
+        }
+        Left = area.Left + Math.Max(0, (area.Width - Width) / 2);
+        Top = area.Top + Math.Max(0, (area.Height - Height) / 2);
+    }
+
+    // ---------- Pages ----------
+
+    private void OnLoaded(object sender, RoutedEventArgs e)
+    {
+        Log.Info("app", $"Window {ActualWidth:0}x{ActualHeight:0}, holiday costume: {Art.Holiday}");
+        _tabButtons[_apps].IsChecked = true;
+        if (ScreenshotFolder is { } folder) _ = TakeScreenshotsAsync(folder);
+    }
+
+    public string CurrentPageName => _page?.Name ?? Core.Pages.StartupApps;
+
+    private void ShowPage(Views.Page page)
+    {
+        _page = page;
+        _pageHost.Content = page.Content;
+        _footerLine.Content = page.FooterLine;
+        _footerButtons.Content = page.FooterButtons;
+        var line = page.Open();
+        Log.Info("page", page.Name);
+        if (!_greeted)
+        {
+            _greeted = true;
+            Say(_mascot.Greeting);
+            return;
+        }
+        Say(line);
+    }
+
+    public void Say(string text) => _mascot.Say(text);
+
+    /// <summary>Reads the startup list again (after an Undo on My Changes).</summary>
+    public void RefreshApps() => _apps.Refresh();
+
+    // ---------- Gear menu actions ----------
+
+    private void OpenLogs()
+    {
+        try
+        {
+            Directory.CreateDirectory(Log.Folder);
+            Process.Start(new ProcessStartInfo("explorer.exe", $"\"{Log.Folder}\"") { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.ComponentModel.Win32Exception)
+        {
+            Log.Error("logs", ex);
+            Dialog.Message(this, "The logs folder did not open", "The logs are here:\n" + Log.Folder);
+        }
+    }
+
+    private void ShowAbout()
+    {
+        var dialog = new Dialog(this, "About Sergeant Startup", 540);
+        dialog.AddText($"{AppInfo.DisplayVersion}. Free and portable: one .exe, no installer.", 15);
+        dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
+                       "Task Manager. It deletes nothing, keeps the old setting for Undo, and never asks for admin rights.", 14.5);
+        dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
+                       "Feature, and sends only the text you see. Your settings, change list and logs stay on this PC.", 14.5);
+        dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");
+        dialog.AddButton("OK", primary: true);
+        dialog.ShowAndWait();
+    }
+
+    private static ChangeHistory DemoHistory()
+    {
+        var file = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sergeant-startup-demo-" + Environment.ProcessId, "changes.json");
+        var history = new ChangeHistory(file);
+        if (history.All.Count == 0)
+        {
+            var now = DateTime.UtcNow;
+            history.Add(new ChangeRecord
+            {
+                Time = now.AddDays(-1).AddHours(-2), ItemId = "CurrentUser/Registry/com.squirrel.Teams.Teams", Name = "Microsoft Teams",
+                TurnedOn = false, NewValue = Convert.ToBase64String(ApprovedState.Off(now)),
+            });
+            var undone = new ChangeRecord
+            {
+                Time = now.AddHours(-3), ItemId = "CurrentUser/Registry/OneDrive", Name = "OneDrive",
+                TurnedOn = false, NewValue = Convert.ToBase64String(ApprovedState.Off(now)),
+            };
+            history.Add(undone);
+            history.MarkUndone(undone);
+        }
+        return history;
+    }
+}

@@ -1,0 +1,53 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <RootNamespace>SergeantStartup.App</RootNamespace>
+    <AssemblyName>SergeantStartup</AssemblyName>
+    <ApplicationIcon>..\..\assets\app.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+
+    <Product>Sergeant Startup</Product>
+    <Company>Pixel Posse</Company>
+    <Description>Shows the apps that start with Windows and turns off the ones you pick. Undo is always there.</Description>
+    <!-- "-beta" marks a test build. -->
+    <Version>0.1.0-beta</Version>
+
+    <!-- Reproducible build without local paths or debug files in the .exe. -->
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src/app</PathMap>
+    <DebugType>none</DebugType>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+
+    <!-- One portable .exe. -->
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <SelfContained>true</SelfContained>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\SergeantStartup.Core\SergeantStartup.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="..\..\assets\app.ico" Link="Assets\app.ico" />
+    <!-- Pixel art made at build time by assets/make_art.py. -->
+    <Resource Include="..\..\assets\art\*.png" Link="Assets\Art\%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\assets\art\art.json" Link="Assets\Art\art.json" LogicalName="art.json" />
+    <!-- Fonts, downloaded at build time by assets/fetch_fonts.py (SIL Open Font License 1.1). -->
+    <Resource Include="..\..\assets\fonts\BlackOpsOne-Regular.ttf" Link="Assets\Fonts\BlackOpsOne-Regular.ttf" />
+    <Resource Include="..\..\assets\fonts\Saira-Regular.ttf" Link="Assets\Fonts\Saira-Regular.ttf" />
+    <Resource Include="..\..\assets\fonts\Saira-SemiBold.ttf" Link="Assets\Fonts\Saira-SemiBold.ttf" />
+    <Resource Include="..\..\assets\fonts\PressStart2P-Regular.ttf" Link="Assets\Fonts\PressStart2P-Regular.ttf" />
+    <EmbeddedResource Include="..\..\assets\fonts\*-OFL.txt" Link="Assets\Fonts\%(Filename)%(Extension)" LogicalName="licenses/%(Filename)%(Extension)" />
+    <EmbeddedResource Include="..\..\data\apps.json" Link="Data\apps.json" LogicalName="data/apps.json" />
+  </ItemGroup>
+
+</Project>

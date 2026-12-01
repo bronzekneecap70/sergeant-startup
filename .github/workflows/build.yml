@@ -1,0 +1,73 @@
+name: Build
+
+# Every push: core tests, the portable .exe, and the layout screenshots (window, full screen wide, full screen tall,
+# dark and light). The screenshots also go to the "layout-shots" branch, so they can be read without a download.
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Art and fonts
+        working-directory: assets
+        run: |
+          pip install pillow fonttools
+          python make_art.py
+          python fetch_fonts.py
+
+      - name: Test core logic
+        run: dotnet run --project tests/SergeantStartup.Core.Tests -c Release
+
+      - name: Publish portable exe
+        run: dotnet publish src/SergeantStartup.App -c Release -o out
+
+      - name: Take screenshots
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force shots | Out-Null
+          $p = Start-Process -FilePath out\SergeantStartup.exe -ArgumentList '--screenshots', "$PWD\shots" -PassThru
+          if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "Timed out." }
+          Get-ChildItem shots | Format-Table Name, Length
+          $log = Get-ChildItem "$env:LOCALAPPDATA\SergeantStartup\logs" -Filter *.log -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($log) { Copy-Item $log.FullName shots\ }
+          if ((Get-ChildItem shots -Filter *.png).Count -eq 0) { exit 1 }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SergeantStartup
+          path: |
+            out/SergeantStartup.exe
+            tools/test-run.bat
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: shots/
+
+      - name: Save to the layout-shots branch
+        shell: pwsh
+        run: |
+          Set-Location shots
+          git init -q -b layout-shots
+          git config user.name "Sergeant Startup"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Layout screenshots"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" layout-shots
