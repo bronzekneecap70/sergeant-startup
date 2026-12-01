@@ -26,6 +26,7 @@ public sealed class AppsPage : Page
     private readonly Button _turnOffSuggested;
     private readonly Button _changeSelected;
     private readonly HashSet<string> _selected = new();
+    private bool _demoTicked;
     private readonly Button _details;
     private readonly SeenList _seen;
     private readonly HashSet<string> _newThisSession = new();
@@ -83,6 +84,12 @@ public sealed class AppsPage : Page
         // "New" = added to the start since the last visit. The tags stay until the program closes.
         var items = _items.Select(r => r.Item).ToList();
         var news = StartupService.Demo ? DemoNew(items) : _seen.NewOnes(items);
+        if (StartupService.Demo && !_demoTicked)
+        {
+            // Screenshots show the bulk button: two example apps are ticked.
+            _demoTicked = true;
+            _selected.UnionWith(items.Where(i => i.Key is "Steam" or "Spotify").Select(i => i.Id));
+        }
         var fresh = news.Count(id => _newThisSession.Add(id));
         FoundNew = fresh > 0;
         _seen.Remember(items);
