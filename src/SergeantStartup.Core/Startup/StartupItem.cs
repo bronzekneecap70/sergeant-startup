@@ -11,6 +11,9 @@ public enum StartupSource
 
     /// <summary>A file or shortcut in a Startup folder.</summary>
     StartupFolder,
+
+    /// <summary>A Task Scheduler task that starts at sign-in. Shown only; this version does not change tasks.</summary>
+    Task,
 }
 
 /// <summary>Who the entry starts for.</summary>
@@ -29,7 +32,7 @@ public enum StartupScope
 /// </summary>
 public sealed record StartupItem
 {
-    /// <summary>The registry value name, or the file name in the Startup folder.</summary>
+    /// <summary>The registry value name, the file name in the Startup folder, or the task path ("\Folder\Task").</summary>
     public required string Key { get; init; }
 
     public required StartupSource Source { get; init; }
@@ -57,8 +60,11 @@ public sealed record StartupItem
     /// <summary>A stable name for this entry, used by the change history.</summary>
     public string Id => $"{Scope}/{Source}/{Key}";
 
-    /// <summary>This version changes only entries of the signed-in user (no admin rights needed).</summary>
-    public bool CanChange => Scope == StartupScope.CurrentUser;
+    /// <summary>
+    /// This version changes only Run and Startup folder entries of the signed-in user (no admin rights needed).
+    /// Scheduled tasks are shown only: Task Manager does not switch them either.
+    /// </summary>
+    public bool CanChange => Scope == StartupScope.CurrentUser && Source != StartupSource.Task;
 
     /// <summary>The program file name, for example "steam.exe", or an empty text.</summary>
     public string FileName => string.IsNullOrEmpty(FilePath) ? "" : Path.GetFileName(FilePath);

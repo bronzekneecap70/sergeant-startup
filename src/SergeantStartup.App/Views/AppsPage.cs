@@ -148,7 +148,11 @@ public sealed class AppsPage : Page
                 "If you did not install anything new, take a closer look at it."));
         tags.Children.Add(VerdictTag(advice, item));
         tags.Children.Add(ImpactTag(advice.Impact));
-        if (!item.CanChange)
+        if (item.Source == StartupSource.Task)
+            tags.Children.Add(Ui.Tag("Scheduled task", "KhakiBrush", "KhakiTagBrush",
+                "This app starts through Task Scheduler when you sign in. Task Manager does not list it, and this version of " +
+                "Sergeant Startup only shows it. To turn it off, open Task Scheduler, find the task and click Disable."));
+        else if (!item.CanChange)
             tags.Children.Add(Ui.Tag("Needs admin", "KhakiBrush", "KhakiTagBrush",
                 "This app starts for every user of this PC. Changing it needs admin rights, and this version of Sergeant Startup " +
                 "never asks for them. You can change it in Task Manager > Startup apps."));
@@ -182,7 +186,9 @@ public sealed class AppsPage : Page
         if (!item.CanChange)
         {
             action.IsEnabled = false;
-            action.ToolTip = "Needs admin rights. This version changes only apps that start for your account.";
+            action.ToolTip = item.Source == StartupSource.Task
+                ? "Scheduled tasks are shown only. You can turn this one off in Task Scheduler."
+                : "Needs admin rights. This version changes only apps that start for your account.";
         }
 
         var row = new DockPanel();
@@ -209,6 +215,7 @@ public sealed class AppsPage : Page
         return item.Source switch
         {
             StartupSource.StartupFolder => $"Startup folder ({who})",
+            StartupSource.Task => $"Task Scheduler, task \"{item.Key}\" ({who})",
             StartupSource.Registry32 => $"Registry, 32-bit Run list ({who})",
             _ => $"Registry, Run list ({who})",
         };

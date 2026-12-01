@@ -34,8 +34,12 @@ public static class StartupService
         ReadRun(items, RegistryHive.LocalMachine, RegistryView.Registry32, StartupScope.AllUsers, StartupSource.Registry32);
         ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.Startup), StartupScope.CurrentUser);
         ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StartupScope.AllUsers);
+        foreach (var task in ScheduledTasks.AtSignIn())
+            items.Add(Describe(task.Path, task.Command, StartupSource.Task, task.Scope, fallbackName: task.Name,
+                enabled: task.Enabled));
         Log.Info("scan", $"{items.Count} startup entries, {items.Count(i => i.Enabled)} on, " +
-                         $"{items.Count(i => i.Scope == StartupScope.AllUsers)} for all users");
+                         $"{items.Count(i => i.Scope == StartupScope.AllUsers)} for all users, " +
+                         $"{items.Count(i => i.Source == StartupSource.Task)} scheduled tasks");
         return items;
     }
 
@@ -107,7 +111,7 @@ public static class StartupService
     }
 
     private static StartupItem Describe(string key, string command, StartupSource source, StartupScope scope,
-        string fallbackName, bool preferFallback = false)
+        string fallbackName, bool preferFallback = false, bool? enabled = null)
     {
         var program = Resolve(CommandLine.ProgramPart(command));
         string? description = null, company = null;
@@ -137,7 +141,7 @@ public static class StartupService
             FilePath = program,
             Publisher = company,
             FileExists = exists,
-            Enabled = ApprovedState.IsEnabled(ReadApproved(scope, source, key)),
+            Enabled = enabled ?? ApprovedState.IsEnabled(ReadApproved(scope, source, key)),
         };
     }
 
@@ -230,6 +234,111 @@ public static class StartupService
     }
 }
 
+/// <summary>
+/// Reads (never changes) the Task Scheduler tasks that start a program when someone signs in. Windows' own tasks
+/// (the \Microsoft folder) are left out. Folders the user may not read are skipped without admin rights.
+/// </summary>
+internal static class ScheduledTasks
+{
+    public sealed record Found(string Path, string Name, string Command, StartupScope Scope, bool Enabled);
+
+    private const int LogonTrigger = 9;   // TASK_TRIGGER_LOGON
+    private const int ExecAction = 0;     // TASK_ACTION_EXEC
+    private const int IncludeHidden = 1;  // TASK_ENUM_HIDDEN
+
+    public static List<Found> AtSignIn()
+    {
+        var found = new List<Found>();
+        object? service = null;
+        try
+        {
+            var type = Type.GetTypeFromProgID("Schedule.Service");
+            if (type is null) return found;
+            service = Activator.CreateInstance(type);
+            dynamic scheduler = service!;
+            scheduler.Connect();
+            ReadFolder(scheduler.GetFolder("\\"), found, depth: 0);
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException or InvalidCastException
+                                       or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Warn("scan", $"Could not read Task Scheduler: {ex.GetType().Name}");
+        }
+        finally
+        {
+            if (service is not null) Marshal.FinalReleaseComObject(service);
+        }
+        return found;
+    }
+
+    private static void ReadFolder(dynamic folder, List<Found> found, int depth)
+    {
+        string path = folder.Path;
+        if (depth > 8 || path.StartsWith("\\Microsoft", StringComparison.OrdinalIgnoreCase)) return;
+        try
+        {
+            foreach (dynamic task in folder.GetTasks(IncludeHidden))
+            {
+                try
+                {
+                    if (Read(task) is { } item) found.Add(item);
+                }
+                catch (Exception ex) when (ex is COMException or UnauthorizedAccessException
+                                               or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+            }
+            foreach (dynamic sub in folder.GetFolders(0))
+                ReadFolder(sub, found, depth + 1);
+        }
+        catch (Exception ex) when (ex is COMException or UnauthorizedAccessException
+                                       or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Warn("scan", $"Skipped a Task Scheduler folder: {ex.GetType().Name}");
+        }
+    }
+
+    private static Found? Read(dynamic task)
+    {
+        dynamic definition = task.Definition;
+        dynamic? logon = null;
+        foreach (dynamic trigger in definition.Triggers)
+        {
+            if ((int)trigger.Type == LogonTrigger) { logon = trigger; break; }
+        }
+        if (logon is null) return null;
+
+        string? command = null;
+        foreach (dynamic action in definition.Actions)
+        {
+            if ((int)action.Type != ExecAction) continue;
+            string program = action.Path ?? "";
+            string arguments = action.Arguments ?? "";
+            program = Environment.ExpandEnvironmentVariables(program.Trim().Trim('"'));
+            if (program.Length == 0) continue;
+            command = $"\"{program}\" {Environment.ExpandEnvironmentVariables(arguments)}".Trim();
+            break;
+        }
+        if (command is null) return null;
+
+        // A sign-in trigger with no user name starts for everyone who signs in.
+        // A trigger for another user of this PC is not shown (it is not this user's start).
+        string user = logon.UserId ?? "";
+        if (user.Length > 0 && !IsMe(user)) return null;
+        var scope = user.Length == 0 ? StartupScope.AllUsers : StartupScope.CurrentUser;
+        bool enabled = task.Enabled && (bool)logon.Enabled;
+        return new Found((string)task.Path, (string)task.Name, command, scope, enabled);
+    }
+
+    /// <summary>The task's user can be "name", "PC\\name" or a SID. Compared in memory only, never logged.</summary>
+    private static bool IsMe(string user)
+    {
+        var name = Environment.UserName;
+        if (user.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+            user.EndsWith("\\" + name, StringComparison.OrdinalIgnoreCase)) return true;
+        using var me = System.Security.Principal.WindowsIdentity.GetCurrent();
+        return me.User is { } sid && user.Equals(sid.Value, StringComparison.OrdinalIgnoreCase);
+    }
+}
+
 /// <summary>Reads the target of a .lnk shortcut (read only).</summary>
 internal static class Shortcut
 {
@@ -284,6 +393,9 @@ internal static class DemoData
                 StartupScope.AllUsers),
             Item("SecurityHealth", "Windows Security", "C:\\Windows\\system32\\SecurityHealthSystray.exe", "Microsoft Corporation",
                 StartupScope.AllUsers),
+            Item("\\Adobe Acrobat Update Task", "Adobe Acrobat Update Task",
+                "\"C:\\Program Files (x86)\\Common Files\\Adobe\\ARM\\1.0\\AdobeARM.exe\"", "Adobe Inc.",
+                StartupScope.AllUsers, source: StartupSource.Task),
             Item("com.squirrel.Teams.Teams", "Microsoft Teams", "C:\\Users\\Example\\AppData\\Local\\Microsoft\\Teams\\Update.exe --processStart Teams.exe",
                 "Microsoft Corporation", on: false),
         };

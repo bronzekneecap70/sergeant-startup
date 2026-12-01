@@ -80,6 +80,8 @@ public static class StartupTests
         Assert.True(mine.CanChange, "own entry");
         Assert.True(!all.CanChange, "all users entry needs admin");
         Assert.True(mine.Id != all.Id, "ids differ");
+        var task = mine with { Key = "\\MyTask", Source = StartupSource.Task };
+        Assert.True(!task.CanChange, "scheduled tasks are shown only");
     }
 }
 
