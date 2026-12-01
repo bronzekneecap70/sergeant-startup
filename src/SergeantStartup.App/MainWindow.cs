@@ -421,17 +421,47 @@ public sealed partial class MainWindow : Window
         }
     }
 
-    private void ShowAbout()
+    private void ShowAbout() => CreateAbout().ShowAndWait();
+
+    internal Dialog CreateAbout()
     {
         var dialog = new Dialog(this, "About Sergeant Startup", 540);
-        dialog.AddText($"{AppInfo.DisplayVersion}. Free and portable: one .exe, no installer.", 15);
+        dialog.AddContent(AboutHeader());
         dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
                        "Task Manager. It deletes nothing, keeps the old setting for Undo, and never asks for admin rights.", 14.5);
         dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
                        "Feature, and sends only the text you see. Your settings, change list and logs stay on this PC.", 14.5);
         dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");
         dialog.AddButton("OK", primary: true);
-        dialog.ShowAndWait();
+        return dialog;
+    }
+
+    /// <summary>Sgt. Bootstrap's bust (in costume on a holiday) next to the version line.</summary>
+    private static UIElement AboutHeader()
+    {
+        var bust = Art.Bust;
+        var image = new System.Windows.Controls.Image
+        {
+            Source = bust,
+            Width = bust.PixelWidth * 2,
+            Height = bust.PixelHeight * 2,
+            Stretch = System.Windows.Media.Stretch.Fill,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(0, 0, 16, 0),
+        };
+        System.Windows.Media.RenderOptions.SetBitmapScalingMode(image, System.Windows.Media.BitmapScalingMode.NearestNeighbor);
+
+        var lines = new StackPanel { VerticalAlignment = VerticalAlignment.Center };
+        lines.Children.Add(Ui.Text(AppInfo.DisplayVersion, 17, strong: true));
+        var free = Ui.Text("Free and portable: one .exe, no installer.", 15);
+        free.Margin = new Thickness(0, 4, 0, 0);
+        lines.Children.Add(free);
+
+        var header = new DockPanel { Margin = new Thickness(0, 0, 0, 12), LastChildFill = true };
+        DockPanel.SetDock(image, Dock.Left);
+        header.Children.Add(image);
+        header.Children.Add(lines);
+        return header;
     }
 
     private static ChangeHistory DemoHistory()

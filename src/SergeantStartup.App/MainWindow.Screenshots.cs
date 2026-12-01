@@ -42,10 +42,16 @@ public sealed partial class MainWindow
                 ("changes", () => _tabButtons[_changes].IsChecked = true),
             };
 
+            // With --holiday=<name>: only the costume check (window size, both themes, plus About with the bust).
+            var costume = Art.Preview is { } h0 && h0 != Core.Holiday.None ? Core.Holidays.Slug(h0) : null;
+            var sizes = costume is null ? ShotSizes : ShotSizes.Take(1).ToArray();
+            if (costume is not null) pages = pages.Take(1).ToArray();
+            var prefix = costume is null ? "" : $"5-{costume}-";
+
             foreach (var theme in new[] { ThemeChoice.Dark, ThemeChoice.Light })
             {
                 Theme.Set(theme, save: false);
-                foreach (var (sizeName, w, h) in ShotSizes)
+                foreach (var (sizeName, w, h) in sizes)
                 {
                     root.Width = w;
                     root.Height = h;
@@ -55,8 +61,9 @@ public sealed partial class MainWindow
                         await Task.Delay(1500); // layout and the bubble pop-in
                         _mascot.Settle();
                         await Task.Delay(300);
-                        Save(root, Path.Combine(folder, $"{sizeName}-{ThemeName(theme)}-{page}.png"));
+                        Save(root, Path.Combine(folder, $"{prefix}{sizeName}-{ThemeName(theme)}-{page}.png"));
                     }
+                    if (costume is not null) continue;
 
                     // The gear menu open, on the first page.
                     _tabButtons[_apps].IsChecked = true;
@@ -68,7 +75,13 @@ public sealed partial class MainWindow
                     _menu.IsOpen = false;
                 }
 
-                // The pop-ups, once per theme: the question before a change, and Report a Bug.
+                if (costume is not null)
+                {
+                    await SaveDialogAsync(CreateAbout(), Path.Combine(folder, $"{prefix}about-{ThemeName(theme)}.png"));
+                    continue;
+                }
+
+                // The pop-ups, once per theme: the question before a change, Report a Bug and About.
                 var confirm = new Dialogs.Dialog(this, "Turn off 3 apps?");
                 confirm.AddText("•  Steam\n•  Discord\n•  Spotify\n\nThey will not start with Windows any more. " +
                                 "They still open when you click them. Undo is on My Changes.");
@@ -77,6 +90,7 @@ public sealed partial class MainWindow
                 await SaveDialogAsync(confirm, Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-confirm.png"));
                 await SaveDialogAsync(Dialogs.ReportDialog.Create(this, isBug: true, Core.Pages.StartupApps),
                     Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-report.png"));
+                await SaveDialogAsync(CreateAbout(), Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-about.png"));
             }
             Log.Info("screenshots", "Done");
         }

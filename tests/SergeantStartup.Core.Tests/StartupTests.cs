@@ -82,3 +82,30 @@ public static class StartupTests
         Assert.True(mine.Id != all.Id, "ids differ");
     }
 }
+
+public static class SeenListTests
+{
+    private static StartupItem Item(string key) =>
+        new() { Key = key, Name = key, Source = StartupSource.Registry, Scope = StartupScope.CurrentUser };
+
+    public static void FirstRunShowsNothingNewThenNewEntriesShow()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "sgt-seen-" + Guid.NewGuid().ToString("N"));
+        var file = Path.Combine(folder, "seen.json");
+        try
+        {
+            var first = new SeenList(file);
+            Assert.Equal(0, first.NewOnes(new[] { Item("A"), Item("B") }).Count, "first run");
+            first.Remember(new[] { Item("A"), Item("B") });
+
+            var second = new SeenList(file);
+            var news = second.NewOnes(new[] { Item("A"), Item("B"), Item("C") });
+            Assert.Equal(1, news.Count, "one new");
+            Assert.True(news.Contains(Item("C").Id), "C is new");
+        }
+        finally
+        {
+            if (Directory.Exists(folder)) Directory.Delete(folder, recursive: true);
+        }
+    }
+}

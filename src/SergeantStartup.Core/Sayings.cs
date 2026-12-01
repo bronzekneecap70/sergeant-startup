@@ -50,6 +50,11 @@ public static class Sayings
         _ => $"{suggested} apps start without a good reason! I marked them! You give the order!",
     };
 
+    /// <summary>When apps added themselves to the start since the last visit.</summary>
+    public static string NewRecruits(int count) => count == 1
+        ? "1 new recruit snuck into startup since your last visit! I marked it NEW!"
+        : $"{count} new recruits snuck into startup since your last visit! I marked them NEW!";
+
     public const string Changes = "Every order can be taken back, recruit! Even mine!";
 
     public const string NoChanges = "No orders given yet! The Startup Apps page is where the action is!";

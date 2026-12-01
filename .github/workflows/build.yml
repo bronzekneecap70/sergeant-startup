@@ -39,6 +39,11 @@ jobs:
           New-Item -ItemType Directory -Force shots | Out-Null
           $p = Start-Process -FilePath out\SergeantStartup.exe -ArgumentList '--screenshots', "$PWD\shots" -PassThru
           if (-not $p.WaitForExit(600000)) { $p.Kill(); Write-Host "Timed out." }
+          # Holiday costume check: two costumes, window size only.
+          foreach ($h in 'halloween', 'christmas') {
+            $p = Start-Process -FilePath out\SergeantStartup.exe -ArgumentList '--screenshots', "$PWD\shots", "--holiday=$h" -PassThru
+            if (-not $p.WaitForExit(300000)) { $p.Kill(); Write-Host "Timed out ($h)." }
+          }
           Get-ChildItem shots | Format-Table Name, Length
           $log = Get-ChildItem "$env:LOCALAPPDATA\SergeantStartup\logs" -Filter *.log -ErrorAction SilentlyContinue | Select-Object -First 1
           if ($log) { Copy-Item $log.FullName shots\ }

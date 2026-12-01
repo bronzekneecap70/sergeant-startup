@@ -25,12 +25,17 @@ public sealed class AppsPage : Page
     private readonly TextBlock _summary = Ui.Text("", 15, "MutedBrush");
     private readonly Button _turnOffSuggested;
     private readonly Button _details;
+    private readonly SeenList _seen;
+    private readonly HashSet<string> _newThisSession = new();
     private bool _showDetails;
     private List<RatedItem> _items = new();
 
     public AppsPage(MainWindow host, AppCatalog catalog) : base(host)
     {
         _catalog = catalog;
+        _seen = new SeenList(StartupService.Demo
+            ? System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sergeant-startup-demo-seen-" + Environment.ProcessId + ".json")
+            : System.IO.Path.Combine(AppData.Folder, "seen.json"));
         _details = Ui.Button("Show Details", (_, _) => ToggleDetails(), "GhostButton",
             "Shows each app's command and where Windows starts it from.");
         _details.Margin = new Thickness(0, 6, 0, 0);
@@ -66,10 +71,23 @@ public sealed class AppsPage : Page
             _items = new();
         }
         _items = Order.Sort(_items).ToList();
+
+        // "New" = added to the start since the last visit. The tags stay until the program closes.
+        var items = _items.Select(r => r.Item).ToList();
+        var news = StartupService.Demo ? DemoNew(items) : _seen.NewOnes(items);
+        var fresh = news.Count(id => _newThisSession.Add(id));
+        _seen.Remember(items);
+        if (fresh > 0) Log.Info("scan", $"{fresh} new startup entries since the last visit");
+
         Build();
+        if (fresh > 0) return Sayings.NewRecruits(fresh);
         var suggested = _items.Count(r => r.IsSuggested);
         return Sayings.ForApps(suggested, _items.Count(r => r.Item.Enabled));
     }
+
+    /// <summary>Screenshots show one "New" tag, on the example app that is not on the advice list.</summary>
+    private static IReadOnlySet<string> DemoNew(IEnumerable<StartupItem> items) =>
+        items.Where(i => i.Key == "Tray Helper").Select(i => i.Id).ToHashSet();
 
     private void ToggleDetails()
     {
@@ -80,7 +98,7 @@ public sealed class AppsPage : Page
 
     private void Build()
     {
-        _summary.Text = Order.Summary(_items);
+        _summary.Text = Order.Summary(_items, _items.Count(r => _newThisSession.Contains(r.Item.Id)));
         var suggested = _items.Count(r => r.IsSuggested);
         _turnOffSuggested.Content = suggested > 0 ? $"Turn Off Suggested ({suggested})" : "Turn Off Suggested";
         _turnOffSuggested.IsEnabled = suggested > 0;
@@ -120,6 +138,10 @@ public sealed class AppsPage : Page
         about.Margin = new Thickness(0, 1, 0, 8);
 
         var tags = new WrapPanel();
+        if (_newThisSession.Contains(item.Id))
+            tags.Children.Add(Ui.Tag("New", "AccentBrush", "OkTagBrush",
+                "This app added itself to the start of Windows since you last opened Sergeant Startup. " +
+                "If you did not install anything new, take a closer look at it."));
         tags.Children.Add(VerdictTag(advice, item));
         tags.Children.Add(ImpactTag(advice.Impact));
         if (!item.CanChange)
@@ -246,7 +268,8 @@ public sealed class AppsPage : Page
         Host.Say(on ? Sayings.TurnedOn : Sayings.TurnedOff(done.Count));
         var result = done.Count == 0 ? "" : on
             ? $"Turned on: {string.Join(", ", done)}. {(done.Count == 1 ? "It starts" : "They start")} with Windows again from the next sign-in."
-            : $"Turned off: {string.Join(", ", done)}. {(done.Count == 1 ? "It does" : "They do")} not start with Windows any more. Undo is on My Changes.";
+            : $"Turned off: {string.Join(", ", done)}. {(done.Count == 1 ? "It does" : "They do")} not start with Windows any more. " +
+              $"If {(done.Count == 1 ? "it is" : "one is")} open now, it keeps running until you close it or restart the PC. Undo is on My Changes.";
         if (failed.Count > 0)
             result += (result.Length > 0 ? "\n\n" : "") + $"Windows did not allow the change for: {string.Join(", ", failed)}. Nothing was changed for {(failed.Count == 1 ? "it" : "them")}.";
         Dialog.Message(Host, done.Count > 0 ? "Done" : "Nothing changed", result);

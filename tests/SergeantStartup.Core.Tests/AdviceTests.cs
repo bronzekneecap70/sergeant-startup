@@ -76,6 +76,7 @@ public static class AdviceTests
         Assert.Equal("Realtek", sorted[2].Item.Key, "keep third");
         Assert.Equal("Spotify", sorted[3].Item.Key, "off entries last");
         Assert.Equal("3 apps start with Windows. I suggest turning off 1.", Order.Summary(items), "summary");
+        Assert.Equal("3 apps start with Windows. I suggest turning off 1. 2 are new.", Order.Summary(items, 2), "summary with new");
     }
 
     public static void AllUsersEntriesAreNotSuggested()
@@ -83,5 +84,32 @@ public static class AdviceTests
         var catalog = Catalog();
         var item = Item("Steam", "C:\\a\\steam.exe") with { Scope = StartupScope.AllUsers };
         Assert.True(!new RatedItem(item, catalog.Rate(item)).IsSuggested, "needs admin, so not suggested");
+    }
+}
+
+public static class AppListTests
+{
+    public static void EveryProgramFileIsOnOneAppOnlyAndCannotMatchAnother()
+    {
+        var json = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "apps.json"));
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var apps = doc.RootElement.GetProperty("apps").EnumerateArray()
+            .SelectMany(a => a.TryGetProperty("files", out var list)
+                ? list.EnumerateArray().Select(f => (App: a.GetProperty("name").GetString()!, File: f.GetString()!))
+                : Enumerable.Empty<(string App, string File)>())
+            .ToList();
+        var files = apps.Select(a => a.File).ToList();
+
+        Assert.True(files.Count >= 100, $"at least 100 program files ({files.Count})");
+        foreach (var file in files)
+        {
+            Assert.True(file.EndsWith(".exe") && file == file.ToLowerInvariant(), $"lower-case .exe name: {file}");
+            Assert.Equal(1, files.Count(f => f == file), $"only once: {file}");
+            // A command is also matched by "contains", so one name inside another would rate the wrong app.
+            var app = apps.First(a => a.File == file).App;
+            var inside = apps.Where(a => a.App != app).Select(a => a.File)
+                .FirstOrDefault(other => other.EndsWith(file) && other[other.Length - file.Length - 1] is not ' ' and not '\\');
+            Assert.True(inside is null, $"{file} is part of {inside}");
+        }
     }
 }
