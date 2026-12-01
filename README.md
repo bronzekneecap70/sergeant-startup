@@ -25,11 +25,11 @@ Sergeant Startup shows every app that starts with Windows and marks it:
 
 | Mark | What it means |
 |---|---|
-| 🔴 **Turn off** | It does not need to start with Windows. It still opens when you click it. |
+| 🔴 **Not needed** | It does not need to start with Windows. It still opens when you click it. |
 | 🟡 **Your call** | Some people need it at start, some do not (cloud sync, mouse and keyboard software). |
 | 🟢 **Keep** | Leave it on (security, drivers). |
 
-Each app also gets a rough **boot cost** (high, medium or low). It is an estimate from a built-in list of about
+Each app also gets a rough **Slows start** rating (high, medium or low). It is an estimate from a built-in list of about
 100 common apps, not a measurement.
 
 Your guide is **Sgt. Bootstrap**, a pixel-art drill sergeant who yells at apps so you do not have to.
@@ -43,8 +43,9 @@ Your guide is **Sgt. Bootstrap**, a pixel-art drill sergeant who yells at apps s
 ## 🗺️ What you get
 
 **Startup Apps.** Every app that starts with Windows: the registry Run lists, the Startup folders and the scheduled
-tasks that start at sign-in. Each one has its mark, its boot cost and a short reason. **Show Details** adds the
-command and where it starts from. **Turn Off Suggested** turns off all the red ones in one go (you see the list first).
+tasks that start at sign-in. Each one has its mark, how much it slows the start, and a short reason. **Show Details** adds
+the command and where it starts from. Tick several apps to change them in one go, or click **Turn Off Suggested**
+for all the red ones (you see the list first).
 
 **NEW tag.** An app that added itself to the start since your last visit gets a **NEW** tag, so a sneaky new
 recruit stands out.
@@ -163,7 +164,7 @@ dotnet publish src/SergeantStartup.App -c Release -o out
 
 ## ⚠️ Good to know
 
-The marks and boot costs are advice from a built-in list, not a measurement of your PC. When an app is not on the
+The marks and ratings are advice from a built-in list, not a measurement of your PC. When an app is not on the
 list, it says **Not on my list**: search its name before you turn it off. All product names are trademarks of their
 owners. Sergeant Startup has no connection to any of these companies.
 

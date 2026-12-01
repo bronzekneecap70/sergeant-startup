@@ -24,6 +24,8 @@ public sealed class AppsPage : Page
     private readonly StackPanel _list = new();
     private readonly TextBlock _summary = Ui.Text("", 15, "MutedBrush");
     private readonly Button _turnOffSuggested;
+    private readonly Button _changeSelected;
+    private readonly HashSet<string> _selected = new();
     private readonly Button _details;
     private readonly SeenList _seen;
     private readonly HashSet<string> _newThisSession = new();
@@ -48,10 +50,13 @@ public sealed class AppsPage : Page
         header.Children.Add(_details);
         Content.Children.Add(Layout(header, _list));
 
-        FooterLine.Text = "Turning off is safe: the app still opens when you click it.";
+        FooterLine.Text = "Tick apps to change several at once. Turned-off apps still open when you click them.";
         _turnOffSuggested = Ui.Button("Turn Off Suggested", (_, _) => TurnOffSuggested(), "PrimaryButton",
-            "Turns off every app marked TURN OFF. You see the list first.");
+            "Turns off every app marked NOT NEEDED. You see the list first.");
+        _changeSelected = Ui.Button("Change Selected", (_, _) => ChangeSelected(), "PrimaryButton");
+        _changeSelected.Visibility = Visibility.Collapsed;
         FooterButtons.Children.Add(Ui.Button("Scan Again", (_, _) => Host.Say(Refresh()), tooltip: "Reads the list of startup apps again."));
+        FooterButtons.Children.Add(_changeSelected);
         FooterButtons.Children.Add(_turnOffSuggested);
     }
 
@@ -107,8 +112,10 @@ public sealed class AppsPage : Page
         _turnOffSuggested.Content = suggested > 0 ? $"Turn Off Suggested ({suggested})" : "Turn Off Suggested";
         _turnOffSuggested.IsEnabled = suggested > 0;
         _turnOffSuggested.ToolTip = suggested > 0
-            ? "Turns off every app marked TURN OFF. You see the list first."
-            : "Nothing to turn off: no app here is marked TURN OFF.";
+            ? "Turns off every app marked NOT NEEDED. You see the list first."
+            : "Nothing to turn off: no app here is marked NOT NEEDED.";
+        _selected.IntersectWith(_items.Where(r => r.Item.CanChange).Select(r => r.Item.Id));
+        UpdateSelection();
 
         _list.Children.Clear();
         if (_items.Count == 0)
@@ -197,6 +204,21 @@ public sealed class AppsPage : Page
         var row = new DockPanel();
         DockPanel.SetDock(action, Dock.Right);
         row.Children.Add(action);
+        if (item.CanChange)
+        {
+            // Tick boxes for bulk changes: tick several apps, then one button changes them all (after the confirm pop-up).
+            var tick = new CheckBox
+            {
+                IsChecked = _selected.Contains(item.Id),
+                VerticalAlignment = VerticalAlignment.Center,
+                Margin = new Thickness(0, 0, 14, 0),
+                ToolTip = $"Tick to {(item.Enabled ? "turn off" : "turn on")} several apps at once with the button at the bottom.",
+            };
+            tick.Checked += (_, _) => { _selected.Add(item.Id); UpdateSelection(); };
+            tick.Unchecked += (_, _) => { _selected.Remove(item.Id); UpdateSelection(); };
+            DockPanel.SetDock(tick, Dock.Left);
+            row.Children.Add(tick);
+        }
         row.Children.Add(left);
 
         var card = Ui.Card(row);
@@ -226,7 +248,7 @@ public sealed class AppsPage : Page
 
     private static Border VerdictTag(AppAdvice advice, StartupItem item) => advice.Verdict switch
     {
-        Verdict.TurnOff => Ui.Tag(item.Enabled ? "Turn off" : "Off is fine", "BadBrush", "BadTagBrush",
+        Verdict.TurnOff => Ui.Tag(item.Enabled ? "Not needed" : "Off is fine", "BadBrush", "BadTagBrush",
             advice.Why + " The app still opens when you click it."),
         Verdict.Keep => Ui.Tag("Keep", "OkBrush", "OkTagBrush", advice.Why),
         _ => Ui.Tag("Your call", "WarnBrush", "WarnTagBrush", advice.Why),
@@ -238,11 +260,33 @@ public sealed class AppsPage : Page
                              "not a measurement on your PC.";
         return impact switch
         {
-            Impact.High => Ui.Tag("Boot cost: high", "BadBrush", "KhakiTagBrush", "High: " + about),
-            Impact.Medium => Ui.Tag("Boot cost: medium", "WarnBrush", "KhakiTagBrush", "Medium: " + about),
-            Impact.Low => Ui.Tag("Boot cost: low", "OkBrush", "KhakiTagBrush", "Low: " + about),
-            _ => Ui.Tag("Boot cost: not rated", "MutedBrush", "KhakiTagBrush", "This app is not on the list, so there is no estimate. " + about),
+            Impact.High => Ui.Tag("Slows start: high", "BadBrush", "KhakiTagBrush", "High: " + about),
+            Impact.Medium => Ui.Tag("Slows start: medium", "WarnBrush", "KhakiTagBrush", "Medium: " + about),
+            Impact.Low => Ui.Tag("Slows start: low", "OkBrush", "KhakiTagBrush", "Low: " + about),
+            _ => Ui.Tag("Slows start: not rated", "MutedBrush", "KhakiTagBrush", "This app is not on the list, so there is no estimate. " + about),
         };
+    }
+
+    private List<RatedItem> Selected(bool enabled) =>
+        _items.Where(r => _selected.Contains(r.Item.Id) && r.Item.Enabled == enabled).ToList();
+
+    /// <summary>The bottom button follows the ticks: "Turn Off Selected (n)" or "Turn On Selected (n)".</summary>
+    private void UpdateSelection()
+    {
+        var on = Selected(enabled: true).Count;
+        var off = Selected(enabled: false).Count;
+        _changeSelected.Visibility = on + off > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _changeSelected.Content = on > 0 ? $"Turn Off Selected ({on})" : $"Turn On Selected ({off})";
+        _changeSelected.ToolTip = on > 0 && off > 0
+            ? "Turns off the ticked apps that are on. Tick only turned-off apps to turn them on."
+            : "Changes the ticked apps. You see the list first.";
+    }
+
+    private void ChangeSelected()
+    {
+        var on = Selected(enabled: true);
+        if (on.Count > 0) Change(on, on: false);
+        else Change(Selected(enabled: false), on: true);
     }
 
     private void TurnOffSuggested() => Change(_items.Where(r => r.IsSuggested).ToList(), on: false);
@@ -288,6 +332,7 @@ public sealed class AppsPage : Page
             }
         }
 
+        foreach (var r in items) _selected.Remove(r.Item.Id);
         Refresh();
         Host.Say(on ? Sayings.TurnedOn : Sayings.TurnedOff(done.Count));
         var result = done.Count == 0 ? "" : on

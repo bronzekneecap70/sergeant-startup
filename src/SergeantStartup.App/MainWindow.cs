@@ -478,6 +478,9 @@ public sealed partial class MainWindow : Window
                 "Update Now", "Open Releases Page", "Later");
             if (answer == 1) ProgramUpdate.OpenReleasesPage();
             if (answer != 0) return;
+            if (Dialog.Ask(this, "This cannot be undone",
+                    $"The new version replaces {AppInfo.DisplayVersion}, and there is no Undo for that. To go back later, " +
+                    "download the old version from the releases page.", "Update", "Cancel") != 0) return;
 
             Cursor = System.Windows.Input.Cursors.Wait;
             await ProgramUpdate.InstallAsync(release);

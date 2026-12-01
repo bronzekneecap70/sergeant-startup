@@ -46,14 +46,13 @@ public static class Sayings
     {
         _ when total == 0 => "No apps start with Windows! At ease, private!",
         0 => "Every app here has a job! At ease, private!",
-        1 => "1 app starts without a good reason! I marked it! You give the order!",
-        _ => $"{suggested} apps start without a good reason! I marked them! You give the order!",
+        _ => "Apps marked NOT NEEDED are dead weight, private! You give the order!",
     };
 
     /// <summary>When apps added themselves to the start since the last visit.</summary>
     public static string NewRecruits(int count) => count == 1
-        ? "1 new recruit snuck into startup since your last visit! I marked it NEW!"
-        : $"{count} new recruits snuck into startup since your last visit! I marked them NEW!";
+        ? "A new recruit snuck into startup behind my back! Look for the NEW tag!"
+        : "New recruits snuck into startup behind my back! Look for the NEW tags!";
 
     public const string Changes = "Every order can be taken back, recruit! Even mine!";
 

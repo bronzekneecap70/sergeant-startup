@@ -105,6 +105,11 @@ public sealed class ReportDialog : Dialog
             Network.SetEnabled(true);
         }
 
+        // Sending cannot be taken back, so a last pop-up says so (family rule for steps without Undo).
+        if (Ask(this, "This cannot be undone",
+                "After you send it, the text cannot be taken back or changed. It goes to the program's private inbox on GitHub.",
+                "Send", "Cancel") != 0) return;
+
         var report = Build();
         IsEnabled = false;
         try

@@ -44,7 +44,7 @@ public sealed class ChangesPage : Page
         var open = Undoable();
         _summary.Text = all.Count == 0
             ? "No changes yet."
-            : $"{(all.Count == 1 ? "1 change" : $"{all.Count} changes")}. {(open.Count == 0 ? "All of them are undone." : "Undo puts back the old setting.")}";
+            : $"{(all.Count == 1 ? "1 change" : $"{all.Count} changes")}{(open.Count == 0 ? ", all undone." : ".")}";
         _undoAll.IsEnabled = open.Count > 0;
 
         _list.Children.Clear();
