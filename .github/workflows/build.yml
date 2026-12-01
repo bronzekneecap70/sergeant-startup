@@ -31,7 +31,7 @@ jobs:
           python fetch_fonts.py
 
       - name: Publish portable exe
-        run: dotnet publish src/SergeantStartup.App -c Release -o out
+        run: dotnet publish src/SergeantStartup.App -c Release -o out -p:UpdateRepository=${{ github.repository }}
 
       - name: Take screenshots
         shell: pwsh
@@ -78,3 +78,18 @@ jobs:
           git add -A
           git commit -q -m "Layout screenshots"
           git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" layout-shots
+
+      - name: Save the test .exe to the test-build branch
+        if: success()
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force testbuild | Out-Null
+          Copy-Item out\SergeantStartup.exe, tools\test-run.bat testbuild\
+          (Get-FileHash testbuild\SergeantStartup.exe -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline testbuild\SergeantStartup.exe.sha256
+          Set-Location testbuild
+          git init -q -b test-build
+          git config user.name "Sergeant Startup"
+          git config user.email "${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Test build"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" test-build

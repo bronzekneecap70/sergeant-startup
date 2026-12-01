@@ -1,32 +1,152 @@
-<p align="center"><img src="docs/icon.png" width="128" alt="Sergeant Startup icon"></p>
+<div align="center">
+
+<img src="docs/icon.png" width="140" alt="Sergeant Startup icon: Sgt. Bootstrap, a pixel-art drill sergeant in a campaign hat">
 
 # Sergeant Startup
 
-A free, portable Windows program that shows the apps that start with Windows and turns off the ones you pick.
-Sgt. Bootstrap, your pixel drill sergeant, marks each app (**Turn off**, **Your call** or **Keep**) and gives a rough boot cost.
-You give the orders.
+**Makes your PC start faster by finding the apps that start with Windows for no good reason.**
+*Listen up, apps! Nobody starts!*
 
-**Status:** test version (0.1.0 beta). Not released yet.
+![Windows 10/11](https://img.shields.io/badge/Windows-10%20%7C%2011-0078D6)
+![No install](https://img.shields.io/badge/install-none%20needed-2ea44f)
+![Sends nothing](https://img.shields.io/badge/your%20data-stays%20on%20your%20PC-8FA63E)
+![Free](https://img.shields.io/badge/price-free-B8B07A)
 
-## What it does
+</div>
 
-- Lists the apps that start with Windows for your account and for all users (registry Run lists and Startup folders).
-- Suggests which ones can go, from a built-in list of common apps (game launchers, chat apps, updaters, drivers and more).
-- Turns an app off or on with one click, with the same switch as Task Manager's "Startup apps" page.
-  Nothing is deleted: the app still opens when you click it.
-- **My Changes** keeps every change with **Undo**. The old setting is saved before each change.
+---
 
-## Safety and privacy
+## 🪖 What is this?
 
-- Never asks for admin rights. Apps that start for all users are shown, but this version does not change them.
-- Asks before every change and lists what changes.
-- Offline by default. Online, it connects only when you click Send in Report a Bug or Request a Feature,
-  and it sends only the text you see.
-- Logs stay on your PC for 7 days, without your user name or PC name.
+Many apps add themselves to the start of Windows: game launchers, chat apps, updaters, music apps. Each one makes
+the start a bit slower, and most of them open just as well when you click them.
 
-## Build
+Sergeant Startup shows every app that starts with Windows and marks it:
 
-Windows, .NET 8 SDK and Python 3:
+| Mark | What it means |
+|---|---|
+| 🔴 **Turn off** | It does not need to start with Windows. It still opens when you click it. |
+| 🟡 **Your call** | Some people need it at start, some do not (cloud sync, mouse and keyboard software). |
+| 🟢 **Keep** | Leave it on (security, drivers). |
+
+Each app also gets a rough **boot cost** (high, medium or low). It is an estimate from a built-in list of about
+100 common apps, not a measurement.
+
+Your guide is **Sgt. Bootstrap**, a pixel-art drill sergeant who yells at apps so you do not have to.
+
+> **You give the orders.** Sergeant Startup changes only what you click, asks you first, and keeps **Undo** for every change.
+
+<p align="center"><img src="docs/screenshot-apps.png" width="760" alt="The Startup Apps page with Sgt. Bootstrap"></p>
+
+---
+
+## 🗺️ What you get
+
+**Startup Apps.** Every app that starts with Windows: the registry Run lists, the Startup folders and the scheduled
+tasks that start at sign-in. Each one has its mark, its boot cost and a short reason. **Show Details** adds the
+command and where it starts from. **Turn Off Suggested** turns off all the red ones in one go (you see the list first).
+
+**NEW tag.** An app that added itself to the start since your last visit gets a **NEW** tag, so a sneaky new
+recruit stands out.
+
+**My Changes.** Every change, newest first, with **Undo** and **Undo All**.
+
+<p align="center"><img src="docs/screenshot-changes.png" width="760" alt="The My Changes page with Undo buttons"></p>
+
+---
+
+## 🛡️ How it changes things (and what it never does)
+
+- **Same switch as Task Manager.** Turning an app off flips the same "StartupApproved" switch that Task Manager's
+  *Startup apps* page uses, so both always agree.
+- **Nothing is deleted.** No registry value, shortcut or file is removed. The app still opens when you click it.
+- **Old value first.** Before each change, the old setting goes into the change list on your PC. **Undo** puts back
+  exactly that value.
+- **Scheduled tasks** are turned off the same way as **Disable** in Task Scheduler. The task is never deleted or edited.
+- **Never touches** services, drivers, Windows settings, the BIOS or other programs' settings.
+- An app that is open now keeps running until you close it or restart the PC.
+
+### Admin rights
+
+Sergeant Startup starts **without** admin rights. It can change every app that starts for your own account.
+
+Apps that start for **every user** of the PC (and some scheduled tasks) are locked by Windows. When you click one,
+Sergeant Startup explains **Admin Mode** first. If you agree, Windows asks you, and the program starts again with
+admin rights. It still changes only what you click. Close the program to leave Admin Mode.
+
+---
+
+## 🌗 Light, dark and tall windows
+
+- Click the **gear** (top left, next to Online) to choose **Same as Windows**, **Dark** ("Night watch") or
+  **Light** ("Parade ground"). Sergeant Startup only reads the Windows setting. It never changes it.
+- In a tall window (a vertical monitor) the menu moves to the top and the list uses the full width.
+- The yelling letters shake. If that bothers you, turn off **Shaking Text** in the gear menu.
+
+## 🎃 Holiday costumes
+
+Near Halloween, Christmas, New Year, Valentine's Day, St. Patrick's Day, Easter, 4th of July and Thanksgiving,
+Sgt. Bootstrap wears a costume and has holiday sayings, from 7 days before to 1 day after. Only your PC clock is
+used. Turn it off in the gear menu.
+
+---
+
+## 🔒 Privacy
+
+Short version: **what happens on your PC stays on your PC.**
+
+- ❌ No account, no ads, no tracking.
+- ❌ It never sends your app list, your user name or your PC name.
+- ✅ **You control the network with one button.** The button at the top left shows **Online** or **Offline**.
+  Every new download starts **Offline**. Offline, Sergeant Startup makes no connections at all.
+- ✅ Online, it connects only for these, and only when you click:
+
+| Feature | What is sent |
+|---|---|
+| Check for Updates | Nothing. It reads the newest version from this GitHub page. With **Update Now**, it downloads the new SergeantStartup.exe and checks its SHA-256 before use. |
+| Report a Bug | Only what you type, plus (if you select the box) the last lines of the log. You see the full text before you click **Send**. |
+| Request a Feature | Only what you type, plus the program version. |
+
+**Logs:** one small log file per day, deleted after 7 days. No user name, no PC name, no app list. It stays on your
+PC. Click the **gear**, then **Open Logs Folder**, to read it.
+
+---
+
+## 🚀 Get started
+
+1. Open the [**Releases**](../../releases/latest) page and download **`SergeantStartup.exe`**.
+2. Double-click it. You do not need to install anything.
+
+**What's new?** See the [change log](CHANGELOG.md). To update, click the **gear**, then **Check for Updates**. The
+old version closes by itself after the update.
+
+**Requirements:** Windows 10 or 11 (64-bit).
+
+### First start: Chrome and Windows warnings
+
+Sergeant Startup is a small free program. It does not have a paid certificate, so Chrome and Windows do not know it
+yet. They show a warning the first time. The warning does not mean that the file is dangerous.
+
+**Chrome says "SergeantStartup.exe isn't commonly downloaded"**
+
+1. Open the downloads list (**Ctrl+J**) or click the download icon at the top right.
+2. Click **⋮** (three dots) next to `SergeantStartup.exe`.
+3. Click **Keep**. If Chrome asks again, click **Keep anyway**.
+
+**Windows says "Windows protected your PC"**
+
+1. Click **More info**.
+2. Click **Run anyway**.
+
+Windows asks only the first time for each version.
+
+> Only do this for a copy that you got from the Releases page. Never run a copy from another website.
+
+---
+
+## 🛠️ Build it yourself
+
+You need Windows, the .NET 8 SDK and Python 3.
 
 ```
 pip install pillow fonttools
@@ -36,9 +156,25 @@ dotnet run --project tests/SergeantStartup.Core.Tests -c Release
 dotnet publish src/SergeantStartup.App -c Release -o out
 ```
 
-`out/SergeantStartup.exe --screenshots shots` saves layout screenshots with example apps (no changes to the PC).
-`tools/test-run.bat` does the same next to the .exe.
+`make_art.py` draws the pixel art and the icon. `fetch_fonts.py` downloads the fonts and checks their checksums.
+`out/SergeantStartup.exe --screenshots shots` saves layout screenshots with example apps and changes nothing.
 
-## Credits
+---
 
-Fonts: Black Ops One, Saira and Press Start 2P (SIL Open Font License 1.1).
+## ⚠️ Good to know
+
+The marks and boot costs are advice from a built-in list, not a measurement of your PC. When an app is not on the
+list, it says **Not on my list**: search its name before you turn it off. All product names are trademarks of their
+owners. Sergeant Startup has no connection to any of these companies.
+
+**Credits:** fonts [Black Ops One](https://fonts.google.com/specimen/Black+Ops+One),
+[Saira](https://fonts.google.com/specimen/Saira) and [Press Start 2P](https://fonts.google.com/specimen/Press+Start+2P),
+SIL Open Font License 1.1 (the license texts are built into the program).
+
+<div align="center">
+
+<img src="docs/sergeant-full.png" width="86" alt="Sgt. Bootstrap">
+
+*Did I say you could start, private?!*
+
+</div>

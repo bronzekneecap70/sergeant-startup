@@ -5,7 +5,7 @@ namespace SergeantStartup.App.Services;
 
 /// <summary>
 /// The Online/Offline switch. A new copy of the program starts Offline. Offline makes no connections at all.
-/// Online connects only when the user clicks Send in "Report a Bug" or "Request a Feature".
+/// Online connects only when the user clicks Send in "Report a Bug" or "Request a Feature", or "Check for Updates".
 /// </summary>
 public static class Network
 {
@@ -56,6 +56,7 @@ public static class Network
 
     public const string Explanation =
         "Offline: Sergeant Startup makes no connections at all. " +
-        "Online: it connects only when you click Send in Report a Bug or Request a Feature, and it sends only the text you see. " +
+        "Online: it connects only when you click Send in Report a Bug or Request a Feature (it sends only the text you see), " +
+        "or Check for Updates (it reads the newest version number from GitHub). " +
         "It never sends your app list, your PC name or your user name.";
 }

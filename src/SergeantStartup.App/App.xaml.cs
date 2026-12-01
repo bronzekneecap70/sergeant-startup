@@ -37,6 +37,7 @@ public partial class App : Application
         }
 
         AdminMode.ReadArguments(args);
+        if (ProgramUpdate.JustUpdated) ProgramUpdate.CleanUpAfterUpdate();
         Log.CleanUpOldFiles();
         Log.Info("app", $"Start, {AppInfo.DisplayVersion}, {AppInfo.WindowsVersion}, " +
                         $"{(Environment.Is64BitProcess ? "64" : "32")}-bit{(StartupService.Demo ? ", example data" : "")}" +

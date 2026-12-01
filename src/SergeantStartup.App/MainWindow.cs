@@ -237,6 +237,8 @@ public sealed partial class MainWindow : Window
             () => ReportDialog.Show(this, isBug: false, CurrentPageName), close: true);
         Add("Report a Bug", "Tell us what went wrong. You see the exact text before it is sent, and you choose if the log goes with it.",
             () => ReportDialog.Show(this, isBug: true, CurrentPageName), close: true);
+        Add("Check for Updates", "Looks for a newer version on GitHub, only when you click here. You decide if it updates.",
+            CheckForUpdates, close: true);
         Add("Open Logs Folder", "The log lists what the program did, for 7 days. It stays on your PC and holds no user or PC name.",
             OpenLogs, close: true);
         Add("About Sergeant Startup", "Version, privacy and licenses.", ShowAbout, close: true);
@@ -397,6 +399,10 @@ public sealed partial class MainWindow : Window
         Log.Info("app", $"Window {ActualWidth:0}x{ActualHeight:0}, holiday costume: {Art.Holiday}");
         _tabButtons[_apps].IsChecked = true;
         if (ScreenshotFolder is { } folder) _ = TakeScreenshotsAsync(folder);
+        else if (ProgramUpdate.JustUpdated)
+            Dispatcher.BeginInvoke(() => Dialog.Message(this, "Update done",
+                $"Sergeant Startup is now {AppInfo.DisplayVersion}. Your changes and Undo are still here."),
+                System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         else if (AdminMode.OtherAccount)
             Dispatcher.BeginInvoke(() => Dialog.Message(this, "Admin Mode uses another account",
                 "Windows started Admin Mode as the admin account you typed in, not as your own account. So the list shows " +
@@ -445,6 +451,49 @@ public sealed partial class MainWindow : Window
         }
     }
 
+    private async void CheckForUpdates()
+    {
+        if (!Network.Enabled)
+        {
+            if (Dialog.Ask(this, "You are Offline", "Checking for updates needs the internet. Go Online and check now?\n\n" +
+                                                    Network.Explanation, "Go Online and Check", "Cancel") != 0) return;
+            Network.SetEnabled(true);
+        }
+
+        try
+        {
+            Cursor = System.Windows.Input.Cursors.Wait;
+            var release = await ProgramUpdate.CheckAsync();
+            Cursor = null;
+            if (release is null || !ProgramUpdate.IsNewer(release))
+            {
+                Dialog.Message(this, "You have the newest version", $"{AppInfo.DisplayVersion} is the newest version. Nothing to do.");
+                return;
+            }
+
+            var size = release.Size > 0 ? $" ({release.Size / 1048576.0:0} MB)" : "";
+            var answer = Dialog.Ask(this, $"Version {release.Version} is ready",
+                $"You have {AppInfo.DisplayVersion}. Download version {release.Version}{size} and restart?\n\n" +
+                "Your changes and Undo stay. The new version replaces this file, and this copy closes.",
+                "Update Now", "Open Releases Page", "Later");
+            if (answer == 1) ProgramUpdate.OpenReleasesPage();
+            if (answer != 0) return;
+
+            Cursor = System.Windows.Input.Cursors.Wait;
+            await ProgramUpdate.InstallAsync(release);
+            Application.Current.Shutdown(0); // the new copy is running now (ground rule 14)
+        }
+        catch (UpdateException ex)
+        {
+            Log.Warn("update", ex.InnerException?.GetType().Name ?? "no update");
+            Dialog.Message(this, "The update did not work", ex.Message + "\n\nNothing was changed.");
+        }
+        finally
+        {
+            Cursor = null;
+        }
+    }
+
     private void ShowAbout() => CreateAbout().ShowAndWait();
 
     internal Dialog CreateAbout()
@@ -454,7 +503,8 @@ public sealed partial class MainWindow : Window
         dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
                        "Task Manager. It deletes nothing, keeps the old setting for Undo, and asks for admin rights only when you start Admin Mode.", 14.5);
         dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
-                       "Feature, and sends only the text you see. Your settings, change list and logs stay on this PC.", 14.5);
+                       "Feature (it sends only the text you see) or Check for Updates. Your app list, settings, change list " +
+                       "and logs stay on this PC.", 14.5);
         dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");
         dialog.AddButton("OK", primary: true);
         return dialog;

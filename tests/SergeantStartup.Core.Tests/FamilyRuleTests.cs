@@ -83,3 +83,16 @@ public static class HolidayTests
         Assert.Equal(null, Holidays.Parse("birthday"), "unknown");
     }
 }
+
+public static class VersionTests
+{
+    public static void NewerVersionsAreFound()
+    {
+        Assert.True(Versions.IsNewer("v1.0.0", "0.1.0-beta"), "1.0.0 after the beta");
+        Assert.True(Versions.IsNewer("1.0.0", "1.0.0-beta"), "release after its own beta");
+        Assert.True(Versions.IsNewer("v1.0.10", "1.0.9"), "numbers, not text");
+        Assert.True(!Versions.IsNewer("v1.0.0", "1.0.0"), "same version");
+        Assert.True(!Versions.IsNewer("0.9.0", "1.0.0"), "older");
+        Assert.True(!Versions.IsNewer("1.0.0-beta", "1.0.0"), "beta before release");
+    }
+}
