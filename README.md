@@ -14,6 +14,10 @@
 
 </div>
 
+> [!WARNING]
+> **This is a very early version.** Not all features have been fully tested, so please use it at your own risk and be
+> careful. Undo buttons are there, but do not count on them: check each change before you make it.
+
 ---
 
 ## 🪖 What is this?
