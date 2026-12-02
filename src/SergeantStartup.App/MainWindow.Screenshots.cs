@@ -40,6 +40,7 @@ public sealed partial class MainWindow
             {
                 ("apps", () => _tabButtons[_apps].IsChecked = true),
                 ("changes", () => _tabButtons[_changes].IsChecked = true),
+                ("boot", () => _tabButtons[_boot].IsChecked = true),
             };
 
             // With --holiday=<name>: only the costume check (window size, both themes, plus About with the bust).
@@ -91,6 +92,12 @@ public sealed partial class MainWindow
                 await SaveDialogAsync(Dialogs.ReportDialog.Create(this, isBug: true, Core.Pages.StartupApps),
                     Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-report.png"));
                 await SaveDialogAsync(CreateAbout(), Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-about.png"));
+                var later = new Dialogs.Dialog(this, "Start OneDrive later?");
+                later.AddText(Views.AppsPage.StartLaterText("OneDrive"));
+                later.AddButton("1 Minute Later", primary: true);
+                later.AddButton("2 Minutes Later");
+                later.AddButton("Cancel");
+                await SaveDialogAsync(later, Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-startlater.png"));
                 await SaveDialogAsync(AdminMode.CreateQuestion(this, "Epic Games Launcher starts for every user of this PC."),
                     Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-admin.png"));
             }

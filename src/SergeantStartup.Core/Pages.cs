@@ -8,8 +8,9 @@ public static class Pages
 {
     public const string StartupApps = "Startup Apps";
     public const string MyChanges = "My Changes";
+    public const string BootTimer = "Boot Timer";
 
-    public static readonly string[] Tabs = { StartupApps, MyChanges };
+    public static readonly string[] Tabs = { StartupApps, MyChanges, BootTimer };
 
     /// <summary>Every button and menu text that the title case rule covers.</summary>
     public static readonly string[] Commands =
@@ -17,6 +18,8 @@ public static class Pages
         "Scan Again", "Turn Off Suggested", "Turn Off", "Turn On", "Undo", "Undo All", "Show Details", "Hide Details",
         "Report a Bug", "Request a Feature", "Open Logs Folder", "About Sergeant Startup", "Send", "Cancel", "OK",
         "See the Log", "Theme", "Holiday Costumes", "Shaking Text",
+        "Start Later", "Start at Once", "1 Minute Later", "2 Minutes Later", "Read Again", "Sneak Alert", "Turn On Sneak Alert",
+        "Turn Off Sneak Alert", "Open Sergeant Startup", "Exit", "Restart in Admin Mode",
     };
 }
 

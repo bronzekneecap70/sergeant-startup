@@ -188,7 +188,7 @@ public sealed class AppsPage : Page
         _turnOffSuggested.ToolTip = suggested > 0
             ? "Turns off every app marked NOT NEEDED. You see the list first."
             : "Nothing to turn off: no app here is marked NOT NEEDED.";
-        _selected.IntersectWith(_items.Where(r => r.Item.CanChange).Select(r => r.Item.Id));
+        _selected.IntersectWith(_items.Where(r => r.Item.CanSwitch).Select(r => r.Item.Id));
         UpdateSelection();
 
         _list.Children.Clear();
@@ -246,6 +246,19 @@ public sealed class AppsPage : Page
             look.Margin = new Thickness(0, 0, 6, 0);
             tags.Children.Add(look);
         }
+        if (item.StartLaterMinutes is { } later)
+            tags.Children.Add(Ui.Tag($"Starts {later} min late", "AccentBrush", "OkTagBrush",
+                $"Start Later is on: this app starts {later} {(later == 1 ? "minute" : "minutes")} after you sign in, so the " +
+                "PC is ready sooner. A Task Scheduler task of Sergeant Startup starts it. Click Start at Once to change it back."));
+        else if (StartLater.CanStartLater(item) && advice.Verdict != Verdict.TurnOff)
+        {
+            var later = Ui.Button("Start Later", (_, _) => AskStartLater(rated), "GhostButton",
+                "Starts this app 1 or 2 minutes after sign-in instead of at once, so the PC is ready sooner. You see what changes first.");
+            later.Padding = new Thickness(8, 1, 8, 1);
+            later.FontSize = 11;
+            later.Margin = new Thickness(0, 0, 6, 6);
+            tags.Children.Add(later);
+        }
         if (!item.FileExists)
             tags.Children.Add(Ui.Tag("Program missing", "WarnBrush", "WarnTagBrush",
                 "The program file is not on this PC any more, so this entry does nothing at start."));
@@ -268,13 +281,18 @@ public sealed class AppsPage : Page
         }
 
         // On/off switch like on a phone: right = starts with Windows, left = does not. A click asks first.
-        var action = item.CanChange
+        // An app on Start Later has "Start at Once" instead (it does start, only later).
+        FrameworkElement action = item.StartLaterMinutes is not null
+            ? Ui.Button("Start at Once", (_, _) => AskStartAtOnce(rated), tooltip:
+                "Takes Start Later back: the app starts at sign-in again, and Sergeant Startup deletes its own task. You confirm first.")
+            : item.CanChange
             ? Ui.Switch(item.Enabled, (_, _) => Change(new[] { rated }, on: !item.Enabled),
                 item.Enabled ? "On: it starts with Windows. Click to turn it off (you confirm first)."
                              : "Off: it does not start with Windows. Click to turn it on again (you confirm first).")
             : Ui.Switch(item.Enabled, (_, _) => AdminMode.Offer(Host, $"{item.Name} starts for every user of this PC."),
                 "Needs admin rights. Click to see how Admin Mode works. Nothing changes without your OK.");
         action.Margin = new Thickness(16, 0, 0, 0);
+        action.VerticalAlignment = VerticalAlignment.Center;
 
         var row = new DockPanel();
         DockPanel.SetDock(action, Dock.Right);
@@ -283,7 +301,7 @@ public sealed class AppsPage : Page
         var tickColumn = new Border { Width = 34, VerticalAlignment = VerticalAlignment.Center };
         DockPanel.SetDock(tickColumn, Dock.Left);
         row.Children.Add(tickColumn);
-        if (item.CanChange)
+        if (item.CanSwitch)
         {
             // Tick boxes for bulk changes: tick several apps, then one button changes them all (after the confirm pop-up).
             var tick = new CheckBox
@@ -369,10 +387,73 @@ public sealed class AppsPage : Page
 
     private void TurnOffSuggested() => Change(_items.Where(r => r.IsSuggested).ToList(), on: false);
 
+    /// <summary>Start Later: the pop-up says what changes and offers 1 or 2 minutes; then an OK pop-up says what happened.</summary>
+    private void AskStartLater(RatedItem rated)
+    {
+        var item = rated.Item;
+        var answer = Dialog.Ask(Host, $"Start {item.Name} later?", "Start an app later?",
+            StartLaterText(item.Name),
+            "1 Minute Later", "2 Minutes Later", "Cancel");
+        if (answer is not (0 or 1)) return;
+        var minutes = StartLater.Choices[answer];
+        try
+        {
+            StartupService.SetStartLater(item, minutes, Host.History);
+            Refresh();
+            Host.Say(Sayings.StartLaterSet);
+            Dialog.Message(Host, "Done",
+                $"{item.Name} now starts {minutes} {(minutes == 1 ? "minute" : "minutes")} after you sign in. Task Manager shows it as " +
+                "Disabled, because the task starts it now. To change it back, click Start at Once on its row.");
+        }
+        catch (NeedsAdminException)
+        {
+            AdminMode.Offer(Host, $"Windows did not let Sergeant Startup make the Start Later task for {item.Name}. Nothing was changed.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("change", ex);
+            Refresh();
+            Dialog.Message(Host, "Nothing changed", $"Windows did not allow Start Later for {item.Name}. Nothing was changed.");
+        }
+    }
+
+    /// <summary>The Start Later question: what changes, and how to take it back.</summary>
+    internal static string StartLaterText(string name) =>
+        $"{name} will start 1 or 2 minutes after you sign in, not at once. Windows gets ready sooner, and the app " +
+        "still starts by itself.\n\nWhat changes:\n" +
+        $"•  {name} is turned off in the start list (the same switch as Task Manager).\n" +
+        "•  A new Task Scheduler task \"Sergeant Startup - Start Later\" starts it after the delay.\n\n" +
+        "Nothing is deleted. Start at Once (or Undo on My Changes) puts it back as it was.";
+
+    private void AskStartAtOnce(RatedItem rated)
+    {
+        var item = rated.Item;
+        if (Dialog.Ask(Host, $"Start {item.Name} at once again?", "Start an app at once again?",
+                $"{item.Name} will start right at sign-in again, and Sergeant Startup deletes its own Start Later task for it.",
+                "Start at Once", "Cancel") != 0) return;
+        try
+        {
+            StartupService.StopStartLater(item, Host.History);
+            Refresh();
+            Host.Say(Sayings.StartAtOnce);
+            Dialog.Message(Host, "Done", $"{item.Name} starts right at sign-in again. The Start Later task is gone.");
+        }
+        catch (NeedsAdminException)
+        {
+            AdminMode.Offer(Host, $"Windows locks the Start Later task for {item.Name}. Nothing was changed.");
+        }
+        catch (Exception ex)
+        {
+            Log.Error("change", ex);
+            Refresh();
+            Dialog.Message(Host, "Nothing changed", $"Windows did not allow the change for {item.Name}.");
+        }
+    }
+
     /// <summary>Asks first (the pop-up lists every change), changes, then says what happened in an OK pop-up.</summary>
     private void Change(IReadOnlyList<RatedItem> items, bool on)
     {
-        items = items.Where(r => r.Item.CanChange && r.Item.Enabled != on).ToList();
+        items = items.Where(r => r.Item.CanSwitch && r.Item.Enabled != on).ToList();
         if (items.Count == 0) return;
 
         var list = string.Join("\n", items.Select(r => "•  " + r.Item.Name));

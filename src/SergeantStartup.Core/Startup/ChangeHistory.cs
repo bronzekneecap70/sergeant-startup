@@ -28,8 +28,26 @@ public sealed record ChangeRecord
 
     public bool Undone { get; set; }
 
+    /// <summary>Null for a normal on/off change, or <see cref="StartLaterKind"/>.</summary>
+    public string? Kind { get; init; }
+
+    /// <summary>Start Later only: the delay in minutes.</summary>
+    public int? DelayMinutes { get; init; }
+
+    /// <summary>Start Later only: the name of the task that Sergeant Startup made (Undo deletes only this task).</summary>
+    public string? TaskName { get; init; }
+
+    public const string StartLaterKind = "StartLater";
+
     [JsonIgnore]
-    public string Action => TurnedOn ? "Turned on" : "Turned off";
+    public bool IsStartLater => Kind == StartLaterKind;
+
+    [JsonIgnore]
+    public string Action => IsStartLater ? $"Starts {DelayMinutes} min later" : TurnedOn ? "Turned on" : "Turned off";
+
+    /// <summary>What Undo does, in a few words, for the Undo pop-up.</summary>
+    [JsonIgnore]
+    public string UndoText => IsStartLater ? "starts at sign-in again" : TurnedOn ? "goes back to off" : "goes back to on";
 }
 
 /// <summary>

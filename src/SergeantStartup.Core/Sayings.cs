@@ -70,6 +70,25 @@ public static class Sayings
 
     public const string Locked = "That one starts for every user! It needs admin rights, and I do not ask for those!";
 
+    public const string StartLaterSet = "That app waits at the gate now! It marches in after the rest!";
+
+    public const string StartAtOnce = "Back in the front line! It starts at sign-in again!";
+
+    public static string ForBoot(double? saved, bool hasData) => saved switch
+    {
+        _ when !hasData => "No stopwatch reading yet! Restart the PC and report back, private!",
+        null => "I timed your start, recruit! Change something, restart, and I time it again!",
+        > 1 => "Faster start! That is what I call discipline!",
+        < -1 => "Slower than before! Something new snuck in, recruit! Check Startup Apps!",
+        _ => "Same time as before! Keep drilling, recruit!",
+    };
+
+    public const string BootLocked = "Windows keeps the stopwatch in a locked drawer! Admin Mode has the key!";
+
+    public const string SneakOn = "Sneak Alert is on! Nobody gets past my post without me seeing it!";
+
+    public const string SneakOff = "Sneak Alert is off! I stand down, private!";
+
     public const string Offline = "Offline means offline, private! I send nothing!";
 
     public const string Online = "Online! I still send nothing unless you click Send!";

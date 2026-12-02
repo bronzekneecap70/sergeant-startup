@@ -69,6 +69,15 @@ public sealed record StartupItem
     /// </summary>
     public bool CanChange => AdminMode || Scope == StartupScope.CurrentUser;
 
+    /// <summary>Minutes after sign-in when "Start Later" is on for this app (a task of Sergeant Startup starts it), or null.</summary>
+    public int? StartLaterMinutes { get; init; }
+
+    /// <summary>The path of the Start Later task ("\Sergeant Startup - Start Later - ..."), when there is one.</summary>
+    public string? StartLaterTask { get; init; }
+
+    /// <summary>The on/off switch and the tick box: not for an app on Start Later (its row has "Start at Once").</summary>
+    public bool CanSwitch => CanChange && StartLaterMinutes is null;
+
     /// <summary>The program file name, for example "steam.exe", or an empty text.</summary>
     public string FileName => string.IsNullOrEmpty(FilePath) ? "" : Path.GetFileName(FilePath);
 }

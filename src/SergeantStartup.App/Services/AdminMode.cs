@@ -61,7 +61,7 @@ public static class AdminMode
         }
 
         Log.Info("admin", "Restarting in Admin Mode");
-        Application.Current.Shutdown(0);
+        App.Quit(0);
         return true;
     }
 

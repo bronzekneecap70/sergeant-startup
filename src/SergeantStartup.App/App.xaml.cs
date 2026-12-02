@@ -23,6 +23,7 @@ public partial class App : Application
         //   --demo                  example apps instead of this PC's list (nothing is read or changed)
         //   --holiday=<name>        wear a holiday costume now (for example --holiday=halloween)
         //   --admin-mode --for=<id> set by the program itself when the user starts Admin Mode
+        //   --watch                 Sneak Alert at sign-in: tray icon only, no window (set by the program's own Run value)
         var args = e.Args;
         for (var i = 0; i < args.Length; i++)
         {
@@ -42,10 +43,64 @@ public partial class App : Application
         Log.Info("app", $"Start, {AppInfo.DisplayVersion}, {AppInfo.WindowsVersion}, " +
                         $"{(Environment.Is64BitProcess ? "64" : "32")}-bit{(StartupService.Demo ? ", example data" : "")}" +
                         $"{(global::SergeantStartup.App.MainWindow.ScreenshotFolder is null ? "" : ", screenshots")}");
-        Exit += (_, args2) => Log.Info("app", $"Close, code {args2.ApplicationExitCode}");
+        Exit += (_, args2) =>
+        {
+            SneakAlert.Dispose();
+            Log.Info("app", $"Close, code {args2.ApplicationExitCode}");
+        };
+
+        var watch = args.Contains(SneakAlert.WatchArgument);
+        // One copy at a time: a second start opens the window of the copy that runs (for example the tray watcher).
+        // Admin Mode, an update restart and test runs always start their own copy.
+        var ownCopy = AdminMode.IsOn || ProgramUpdate.JustUpdated || StartupService.Demo;
+        if (!ownCopy && !OpenSignal.Claim(watch, () => Dispatcher.BeginInvoke(ShowMainWindow)))
+        {
+            Log.Info("app", "Another copy runs; it opens its window");
+            Shutdown(0);
+            return;
+        }
 
         Theme.Start(); // colors before the first window opens
-        var window = new MainWindow();
+        if (watch)
+        {
+            ShutdownMode = ShutdownMode.OnExplicitShutdown;
+            SneakAlert.Resume(ShowMainWindow);
+            if (!SneakAlert.Watching)
+            {
+                Shutdown(0); // Sneak Alert was turned off: nothing to watch
+                return;
+            }
+            // Windows writes the start time a short while after sign-in: read it then, for the Boot Timer.
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromMinutes(3) };
+            timer.Tick += (_, _) => { timer.Stop(); BootTimer.ReadAndSave(); };
+            timer.Start();
+            return;
+        }
+
+        ShowMainWindow();
+        SneakAlert.Resume(ShowMainWindow);
+    }
+
+    /// <summary>True while the program closes on purpose (closing the window then does not go to the tray).</summary>
+    public static bool Quitting { get; private set; }
+
+    /// <summary>Closes the program, also when Sneak Alert keeps it in the tray.</summary>
+    public static void Quit(int code)
+    {
+        Quitting = true;
+        SneakAlert.Dispose();
+        Current?.Shutdown(code);
+    }
+
+    /// <summary>Opens the main window, or brings it back from the tray.</summary>
+    private void ShowMainWindow()
+    {
+        if (MainWindow is global::SergeantStartup.App.MainWindow { IsLoaded: true } open)
+        {
+            open.Reopen();
+            return;
+        }
+        var window = new global::SergeantStartup.App.MainWindow();
         MainWindow = window;
         window.Show();
     }
@@ -75,7 +130,7 @@ public partial class App : Application
         {
             MessageBox.Show(text, "Sergeant Startup", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
-        if (fatal) Current?.Shutdown(1);
+        if (fatal) Quit(1);
     }
 
     private static string ErrorFile => Path.Combine(AppData.Folder, "error.txt");
@@ -99,5 +154,42 @@ public partial class App : Application
             return line?["Error code: ".Length..].Trim();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+    }
+}
+
+/// <summary>
+/// The "open your window" signal between two copies of the program (a named event of this Windows session only).
+/// The first copy owns it and waits for it; a later copy sets it and closes.
+/// </summary>
+internal static class OpenSignal
+{
+    private const string Name = @"Local\SergeantStartup-OpenWindow";
+    private static EventWaitHandle? _signal;
+
+    /// <summary>Returns false when another copy runs (it was told to open its window, unless this is a watcher start).</summary>
+    public static bool Claim(bool watch, Action open)
+    {
+        try
+        {
+            _signal = new EventWaitHandle(false, EventResetMode.AutoReset, Name, out var created);
+            if (!created)
+            {
+                if (!watch) _signal.Set();
+                _signal.Dispose();
+                _signal = null;
+                return false;
+            }
+            var signal = _signal;
+            var thread = new Thread(() =>
+            {
+                while (signal.WaitOne()) open();
+            }) { IsBackground = true, Name = "Open signal" };
+            thread.Start();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+        {
+            Log.Warn("app", "Single copy check skipped: " + ex.GetType().Name);
+        }
+        return true;
     }
 }

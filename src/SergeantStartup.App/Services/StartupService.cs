@@ -35,7 +35,8 @@ public static class StartupService
 
     // ---------- Read ----------
 
-    public static List<StartupItem> Scan()
+    /// <summary>Reads every startup entry. <paramref name="quiet"/> skips the log line (the Sneak Alert check runs every minute).</summary>
+    public static List<StartupItem> Scan(bool quiet = false)
     {
         if (Demo) return _demoItems ??= DemoData.Items();
 
@@ -46,8 +47,20 @@ public static class StartupService
         ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.Startup), StartupScope.CurrentUser);
         ReadFolder(items, Environment.GetFolderPath(Environment.SpecialFolder.CommonStartup), StartupScope.AllUsers);
         foreach (var task in ScheduledTasks.AtSignIn())
+        {
+            // A Start Later task of Sergeant Startup shows on its app's own row, not as a task of its own.
+            var at = task.LaterFor is null ? -1 : items.FindIndex(i => i.Id == task.LaterFor);
+            if (at >= 0)
+            {
+                items[at] = items[at] with { StartLaterMinutes = task.LaterMinutes ?? 1, StartLaterTask = task.Path, Enabled = task.Enabled };
+                continue;
+            }
             items.Add(Describe(task.Path, task.Command, StartupSource.Task, task.Scope, fallbackName: task.Name,
                 enabled: task.Enabled));
+        }
+        // Sergeant Startup's own Sneak Alert entry is not an app to judge: the gear menu turns it on and off.
+        items.RemoveAll(SneakAlert.IsOwnEntry);
+        if (quiet) return items;
         Log.Info("scan", $"{items.Count} startup entries, {items.Count(i => i.Enabled)} on, " +
                          $"{items.Count(i => i.Scope == StartupScope.AllUsers)} for all users, " +
                          $"{items.Count(i => i.Source == StartupSource.Task)} scheduled tasks");
@@ -282,7 +295,18 @@ public static class StartupService
         if (Demo)
         {
             history.MarkUndone(change);
-            ReplaceDemo(change.ItemId, !change.TurnedOn);
+            if (change.IsStartLater) ReplaceDemo(change.ItemId, d => d with { StartLaterMinutes = null, Enabled = true });
+            else ReplaceDemo(change.ItemId, !change.TurnedOn);
+            return;
+        }
+
+        if (change.IsStartLater)
+        {
+            // First the app's own start comes back, then the task goes: the app is never left with no start at all.
+            RestoreApproved(scope, source, key, change.OldValue);
+            if (change.TaskName is { } task) ScheduledTasks.DeleteOwn("\\" + task);
+            history.MarkUndone(change);
+            Log.Info("change", "Undo Start Later");
             return;
         }
 
@@ -296,17 +320,114 @@ public static class StartupService
             return;
         }
 
+        RestoreApproved(scope, source, key, change.OldValue);
+        history.MarkUndone(change);
+        Log.Info("change", $"Undo {change.Action}: {scope} {source}");
+    }
+
+    /// <summary>Writes back the exact old StartupApproved value (or removes the value when there was none) and reads it back.</summary>
+    private static void RestoreApproved(StartupScope scope, StartupSource source, string key, string? oldValue)
+    {
         using var hive = RegistryKey.OpenBaseKey(HiveOf(scope), RegistryView.Registry64);
         using var approved = OpenApproved(hive, source);
-        if (change.OldValue is null) approved.DeleteValue(key, throwOnMissingValue: false); // there was no switch before
-        else approved.SetValue(key, Convert.FromBase64String(change.OldValue), RegistryValueKind.Binary);
+        if (oldValue is null) approved.DeleteValue(key, throwOnMissingValue: false); // there was no switch before
+        else approved.SetValue(key, Convert.FromBase64String(oldValue), RegistryValueKind.Binary);
 
         // Read it back: Undo is reported as done only when Windows really has the old value again.
         var now = approved.GetValue(key) as byte[];
-        var back = change.OldValue is null ? now is null : now is not null && Convert.ToBase64String(now) == change.OldValue;
+        var back = oldValue is null ? now is null : now is not null && Convert.ToBase64String(now) == oldValue;
         if (!back) throw new IOException("Windows did not keep the old value.");
-        history.MarkUndone(change);
-        Log.Info("change", $"Undo {change.Action}: {scope} {source}");
+    }
+
+    // ---------- Start Later ----------
+
+    /// <summary>
+    /// Start Later: saves the old switch value in the change history FIRST, makes the task that starts the app
+    /// <paramref name="minutes"/> after sign-in, then turns the app's own start off (the same switch as Turn Off).
+    /// If a step fails, the steps before it are taken back, so nothing is left half done.
+    /// </summary>
+    public static ChangeRecord SetStartLater(StartupItem item, int minutes, ChangeHistory history)
+    {
+        if (!StartLater.CanStartLater(item) || !StartLater.Choices.Contains(minutes))
+            throw new InvalidOperationException("Start Later is not available for this app.");
+        var taskName = StartLater.TaskName(item);
+        var off = ApprovedState.Off(DateTime.UtcNow);
+
+        if (Demo)
+        {
+            var demo = new ChangeRecord
+            {
+                Time = DateTime.UtcNow, ItemId = item.Id, Name = item.Name, TurnedOn = false, OldValue = null,
+                NewValue = Convert.ToBase64String(off), Kind = ChangeRecord.StartLaterKind, DelayMinutes = minutes, TaskName = taskName,
+            };
+            history.Add(demo);
+            ReplaceDemo(item.Id, d => d with { StartLaterMinutes = minutes, StartLaterTask = "\\" + taskName });
+            return demo;
+        }
+
+        using var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64);
+        using var approved = OpenApproved(hive, item.Source);
+        var old = approved.GetValue(item.Key) as byte[];
+        var change = new ChangeRecord
+        {
+            Time = DateTime.UtcNow,
+            ItemId = item.Id,
+            Name = item.Name,
+            TurnedOn = false,
+            OldValue = old is null ? null : Convert.ToBase64String(old),
+            NewValue = Convert.ToBase64String(off),
+            Kind = ChangeRecord.StartLaterKind,
+            DelayMinutes = minutes,
+            TaskName = taskName,
+        };
+        history.Add(change);
+
+        try
+        {
+            ScheduledTasks.CreateStartLater(taskName, item, minutes);
+        }
+        catch
+        {
+            history.Remove(change);
+            throw;
+        }
+
+        try
+        {
+            approved.SetValue(item.Key, off, RegistryValueKind.Binary);
+        }
+        catch
+        {
+            try { ScheduledTasks.DeleteOwn("\\" + taskName); }
+            catch (Exception ex) { Log.Error("change", ex); }
+            history.Remove(change);
+            throw;
+        }
+        Log.Info("change", $"Start Later ({minutes} min): {item.Source}");
+        return change;
+    }
+
+    /// <summary>
+    /// "Start at Once": takes Start Later back. Normally this is the Undo of the Start Later change. When the change
+    /// history does not have it any more, the app's switch is turned on and Sergeant Startup's own task is deleted.
+    /// </summary>
+    public static void StopStartLater(StartupItem item, ChangeHistory history)
+    {
+        if (history.LastOpen(item.Id) is { IsStartLater: true } change)
+        {
+            Undo(change, history);
+            return;
+        }
+        if (Demo)
+        {
+            ReplaceDemo(item.Id, d => d with { StartLaterMinutes = null, Enabled = true });
+            return;
+        }
+        using (var hive = RegistryKey.OpenBaseKey(RegistryHive.CurrentUser, RegistryView.Registry64))
+        using (var approved = OpenApproved(hive, item.Source))
+            approved.SetValue(item.Key, ApprovedState.On(), RegistryValueKind.Binary);
+        if (item.StartLaterTask is { } task) ScheduledTasks.DeleteOwn(task);
+        Log.Info("change", "Start Later stopped (no change record)");
     }
 
     private static (StartupScope Scope, StartupSource Source, string Key) ParseId(string id)
@@ -317,11 +438,13 @@ public static class StartupService
         return (scope, source, parts[2]);
     }
 
-    private static void ReplaceDemo(string id, bool on)
+    private static void ReplaceDemo(string id, bool on) => ReplaceDemo(id, d => d with { Enabled = on });
+
+    private static void ReplaceDemo(string id, Func<StartupItem, StartupItem> change)
     {
         if (_demoItems is null) return;
         var at = _demoItems.FindIndex(i => i.Id == id);
-        if (at >= 0) _demoItems[at] = _demoItems[at] with { Enabled = on };
+        if (at >= 0) _demoItems[at] = change(_demoItems[at]);
     }
 }
 
@@ -331,7 +454,9 @@ public static class StartupService
 /// </summary>
 internal static class ScheduledTasks
 {
-    public sealed record Found(string Path, string Name, string Command, StartupScope Scope, bool Enabled);
+    /// <summary>A task. <see cref="LaterFor"/> is the entry id when it is a Start Later task of Sergeant Startup.</summary>
+    public sealed record Found(string Path, string Name, string Command, StartupScope Scope, bool Enabled,
+        string? LaterFor = null, int? LaterMinutes = null);
 
     private const int LogonTrigger = 9;   // TASK_TRIGGER_LOGON
     private const int ExecAction = 0;     // TASK_ACTION_EXEC
@@ -416,7 +541,70 @@ internal static class ScheduledTasks
         if (user.Length > 0 && !IsMe(user)) return null;
         var scope = user.Length == 0 ? StartupScope.AllUsers : StartupScope.CurrentUser;
         bool enabled = task.Enabled; // the switch changes this flag, so it is the state that is shown
-        return new Found((string)task.Path, (string)task.Name, command, scope, enabled);
+        string name = task.Name;
+        if (StartLater.IsStartLaterTask(name))
+        {
+            string? description = definition.RegistrationInfo.Description;
+            string? delay = logon.Delay;
+            return new Found((string)task.Path, name, command, scope, enabled,
+                StartLater.ItemIdFrom(description), StartLater.ParseDelay(delay));
+        }
+        return new Found((string)task.Path, name, command, scope, enabled);
+    }
+
+    private const int CreateOrUpdate = 6;        // TASK_CREATE_OR_UPDATE
+    private const int InteractiveToken = 3;      // TASK_LOGON_INTERACTIVE_TOKEN
+    private const int IgnoreNewInstance = 2;     // TASK_INSTANCES_IGNORE_NEW
+
+    /// <summary>
+    /// Makes the Start Later task: at the user's own sign-in, after the delay, run the app's own command as the user
+    /// (normal rights). The trigger names the user, so Windows allows it without admin rights.
+    /// </summary>
+    public static void CreateStartLater(string taskName, StartupItem item, int minutes)
+    {
+        var program = item.FilePath ?? throw new InvalidOperationException("The program file is not known.");
+        var arguments = CommandLine.Arguments(item.Command);
+        string user;
+        using (var me = System.Security.Principal.WindowsIdentity.GetCurrent()) user = me.Name; // in memory only, never logged
+
+        WithScheduler(scheduler =>
+        {
+            dynamic definition = scheduler.NewTask(0);
+            definition.RegistrationInfo.Author = "Sergeant Startup";
+            definition.RegistrationInfo.Description = StartLater.Description(item.Id);
+            definition.Principal.UserId = user;
+            definition.Principal.LogonType = InteractiveToken;
+            definition.Principal.RunLevel = 0; // normal rights, never "highest"
+            definition.Settings.Enabled = true;
+            definition.Settings.DisallowStartIfOnBatteries = false;
+            definition.Settings.StopIfGoingOnBatteries = false;
+            definition.Settings.ExecutionTimeLimit = "PT0S"; // the app keeps running, like a normal start
+            definition.Settings.MultipleInstances = IgnoreNewInstance;
+            dynamic trigger = definition.Triggers.Create(LogonTrigger);
+            trigger.UserId = user;
+            trigger.Delay = StartLater.Delay(minutes);
+            dynamic action = definition.Actions.Create(ExecAction);
+            action.Path = program;
+            if (arguments.Length > 0) action.Arguments = arguments;
+            action.WorkingDirectory = System.IO.Path.GetDirectoryName(program) ?? "";
+            scheduler.GetFolder("\\").RegisterTaskDefinition(taskName, definition, CreateOrUpdate, null, null, InteractiveToken);
+            return true;
+        });
+    }
+
+    /// <summary>Deletes a Start Later task. Only a task with Sergeant Startup's own name is ever deleted; a missing task is fine.</summary>
+    public static void DeleteOwn(string path)
+    {
+        var name = path.TrimStart('\\');
+        if (!StartLater.IsStartLaterTask(name) || name.Contains('\\'))
+            throw new InvalidOperationException("Sergeant Startup deletes only its own Start Later tasks.");
+        WithScheduler(scheduler =>
+        {
+            dynamic folder = scheduler.GetFolder("\\");
+            try { folder.DeleteTask(name, 0); }
+            catch (COMException ex) when (ex.HResult == unchecked((int)0x80070002)) { } // already gone
+            return true;
+        });
     }
 
     /// <summary>The task's own on/off state now.</summary>
@@ -425,7 +613,10 @@ internal static class ScheduledTasks
     /// <summary>Turns the task on or off (the same as Disable / Enable in Task Scheduler). The task is never deleted.</summary>
     public static void SetEnabled(string path, bool on) => WithTask(path, task => { task.Enabled = on; return true; });
 
-    private static T WithTask<T>(string path, Func<dynamic, T> work)
+    private static T WithTask<T>(string path, Func<dynamic, T> work) =>
+        WithScheduler(scheduler => work(scheduler.GetFolder("\\").GetTask(path)));
+
+    private static T WithScheduler<T>(Func<dynamic, T> work)
     {
         object? service = null;
         try
@@ -434,10 +625,13 @@ internal static class ScheduledTasks
             service = Activator.CreateInstance(type);
             dynamic scheduler = service!;
             scheduler.Connect();
-            dynamic task = scheduler.GetFolder("\\").GetTask(path);
-            return work(task);
+            return work(scheduler);
         }
         catch (UnauthorizedAccessException ex)
+        {
+            throw new NeedsAdminException(ex);
+        }
+        catch (COMException ex) when (ex.HResult == unchecked((int)0x80070005))
         {
             throw new NeedsAdminException(ex);
         }
@@ -509,7 +703,8 @@ internal static class DemoData
             Item("Spotify", "Spotify", "\"C:\\Users\\Example\\AppData\\Roaming\\Spotify\\Spotify.exe\" /minimized", "Spotify AB"),
             Item("EpicGamesLauncher", "Epic Games Launcher", "\"C:\\Program Files (x86)\\Epic Games\\Launcher\\Portal\\Binaries\\Win64\\EpicGamesLauncher.exe\" -silent",
                 "Epic Games, Inc.", StartupScope.AllUsers, source: StartupSource.Registry32),
-            Item("OneDrive", "OneDrive", "\"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe\" /background", "Microsoft Corporation"),
+            Item("OneDrive", "OneDrive", "\"C:\\Program Files\\Microsoft OneDrive\\OneDrive.exe\" /background", "Microsoft Corporation")
+                with { StartLaterMinutes = 2, StartLaterTask = "\\" + StartLater.TaskPrefix + "OneDrive (demo)" },
             Item("LGHUB", "Logitech G HUB", "\"C:\\Program Files\\LGHUB\\lghub.exe\" --background", "Logitech"),
             Item("Tray Helper", "Tray Helper", "\"C:\\Tools\\TrayHelper\\trayhelper.exe\"", null),
             Item("RtkAudUService", "Realtek Audio", "\"C:\\Windows\\System32\\RtkAudUService64.exe\" -background", "Realtek Semiconductor",

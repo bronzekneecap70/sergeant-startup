@@ -57,6 +57,7 @@ public sealed partial class MainWindow : Window
 
     private readonly AppsPage _apps;
     private readonly ChangesPage _changes;
+    private readonly BootPage _boot;
     private readonly Dictionary<Views.Page, RadioButton> _tabButtons = new();
     private Views.Page? _page;
     private bool? _topMode;
@@ -83,6 +84,7 @@ public sealed partial class MainWindow : Window
 
         _apps = new AppsPage(this, catalog);
         _changes = new ChangesPage(this);
+        _boot = new BootPage(this);
 
         BuildBrand();
         BuildStatus();
@@ -161,7 +163,7 @@ public sealed partial class MainWindow : Window
 
     private void BuildTabs()
     {
-        foreach (Views.Page page in new Views.Page[] { _apps, _changes })
+        foreach (Views.Page page in new Views.Page[] { _apps, _changes, _boot })
         {
             var tab = new RadioButton { Content = page.Name, GroupName = "pages", Margin = new Thickness(0, 0, 0, 8) };
             tab.SetResourceReference(StyleProperty, "TabButton");
@@ -171,6 +173,7 @@ public sealed partial class MainWindow : Window
         }
         _tabButtons[_apps].ToolTip = "The apps that start with Windows, and what I suggest for each one.";
         _tabButtons[_changes].ToolTip = "Everything you changed, with Undo.";
+        _tabButtons[_boot].ToolTip = "How long your PC takes to start, before and after your changes.";
     }
 
     private void BuildMenu()
@@ -220,6 +223,10 @@ public sealed partial class MainWindow : Window
                 _mascot.Refresh();
                 RefreshMenu();
             });
+
+        Add($"Sneak Alert: {(Settings.Current.SneakAlert ? "On" : "Off")}",
+            "Watches from the tray (next to the clock) and tells you when an app adds itself to the start of Windows. " +
+            "It only reads, and it sends nothing.", ToggleSneakAlert, close: true);
 
         if (AdminMode.IsOn)
             Add("Admin Mode: On", "Sergeant Startup runs with admin rights. Close the program to leave Admin Mode.",
@@ -437,6 +444,74 @@ public sealed partial class MainWindow : Window
 
     // ---------- Gear menu actions ----------
 
+    private void ToggleSneakAlert()
+    {
+        if (StartupService.Demo || AdminMode.IsOn)
+        {
+            Dialog.Message(this, "Sneak Alert is not available here", StartupService.Demo
+                ? "This copy shows example apps only."
+                : "Close Admin Mode first, then turn on Sneak Alert in the normal program. It needs no admin rights.");
+            return;
+        }
+
+        try
+        {
+            if (!Settings.Current.SneakAlert)
+            {
+                if (Dialog.Ask(this, "Turn on Sneak Alert?",
+                        "Sergeant Startup waits in the tray (next to the clock) and checks the startup list once a minute. When " +
+                        "an app adds itself to the start of Windows, a Windows notice tells you. Click it to see the app here.\n\n" +
+                        "To keep watch after a restart, Sergeant Startup adds itself to the start of Windows (one entry for " +
+                        "your account). When you close this window, it stays in the tray. To exit, right-click the tray icon.\n\n" +
+                        "It only reads and sends nothing. Turn it off here at any time: the entry is removed again.",
+                        "Turn On Sneak Alert", "Cancel") != 0) return;
+                SneakAlert.TurnOn(Reopen);
+                Say(Sayings.SneakOn);
+                Dialog.Message(this, "Sneak Alert is on",
+                    "Sergeant Startup now starts with Windows in the tray and tells you about new startup apps. " +
+                    "To turn it off, use the gear menu or right-click the tray icon.");
+            }
+            else
+            {
+                if (Dialog.Ask(this, "Turn off Sneak Alert?",
+                        "Sergeant Startup stops watching and removes its own entry from the start of Windows. Nothing else changes.",
+                        "Turn Off Sneak Alert", "Cancel") != 0) return;
+                SneakAlert.TurnOff();
+                Say(Sayings.SneakOff);
+                Dialog.Message(this, "Sneak Alert is off",
+                    "Sergeant Startup does not start with Windows any more. Closing this window now closes the program.");
+            }
+        }
+        catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or IOException)
+        {
+            Log.Error("sneak", ex);
+            Dialog.Message(this, "Nothing changed", "Windows did not allow the change, so Sneak Alert stays as it was.");
+        }
+    }
+
+    /// <summary>Brings the window back (from the tray, or from a second start of the program) with a fresh list.</summary>
+    public void Reopen()
+    {
+        if (!IsVisible) Show();
+        if (WindowState == WindowState.Minimized) WindowState = WindowState.Normal;
+        Activate();
+        if (_tabButtons[_apps].IsChecked == true) Say(_apps.Refresh());
+        else _tabButtons[_apps].IsChecked = true;
+    }
+
+    /// <summary>With Sneak Alert on, closing the window keeps the program in the tray.</summary>
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
+    {
+        if (SneakAlert.Watching && !App.Quitting)
+        {
+            e.Cancel = true;
+            Hide();
+            Log.Info("app", "Window hidden, Sneak Alert keeps watch");
+            return;
+        }
+        base.OnClosing(e);
+    }
+
     private void OpenLogs()
     {
         try
@@ -484,7 +559,7 @@ public sealed partial class MainWindow : Window
 
             Cursor = System.Windows.Input.Cursors.Wait;
             await ProgramUpdate.InstallAsync(release);
-            Application.Current.Shutdown(0); // the new copy is running now (ground rule 14)
+            App.Quit(0); // the new copy is running now (ground rule 14)
         }
         catch (UpdateException ex)
         {
@@ -506,8 +581,8 @@ public sealed partial class MainWindow : Window
         dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
                        "Task Manager. It deletes nothing, keeps the old setting for Undo, and asks for admin rights only when you start Admin Mode.", 14.5);
         dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
-                       "Feature (it sends only the text you see), Check for Updates or Learn the Enemy. Your app list, settings, change list " +
-                       "and logs stay on this PC.", 14.5);
+                       "Feature (it sends only the text you see), Check for Updates or Learn the Enemy. Your app list, settings, change list, " +
+                       "start times and logs stay on this PC.", 14.5);
         dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");
         dialog.AddButton("OK", primary: true);
         return dialog;
@@ -560,6 +635,12 @@ public sealed partial class MainWindow : Window
             };
             history.Add(undone);
             history.MarkUndone(undone);
+            history.Add(new ChangeRecord
+            {
+                Time = now.AddDays(-1).AddHours(-3), ItemId = "CurrentUser/Registry/OneDrive", Name = "OneDrive",
+                TurnedOn = false, NewValue = Convert.ToBase64String(ApprovedState.Off(now)),
+                Kind = ChangeRecord.StartLaterKind, DelayMinutes = 2, TaskName = StartLater.TaskPrefix + "OneDrive (demo)",
+            });
         }
         return history;
     }

@@ -6,7 +6,7 @@ namespace SergeantStartup.Core.Advice;
 public sealed record RatedItem(StartupItem Item, AppAdvice Advice)
 {
     /// <summary>On now, not needed at start, and this version can change it.</summary>
-    public bool IsSuggested => Item.Enabled && Item.CanChange && Advice.Verdict == Verdict.TurnOff;
+    public bool IsSuggested => Item.Enabled && Item.CanSwitch && Advice.Verdict == Verdict.TurnOff;
 }
 
 /// <summary>The order and the short summary of the Startup Apps page.</summary>

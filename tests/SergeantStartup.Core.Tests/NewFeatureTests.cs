@@ -1,0 +1,111 @@
+using SergeantStartup.Core.Boot;
+using SergeantStartup.Core.Startup;
+
+namespace SergeantStartup.Core.Tests;
+
+public static class BootTimerTests
+{
+    private static BootRecord Boot(DateTime time, double seconds) => new(time, (int)(seconds * 1000), 20_000, (int)(seconds * 1000) - 20_000);
+
+    public static void CompareUsesStartsOnEachSideOfTheChange()
+    {
+        var change = new DateTime(2026, 12, 1, 12, 0, 0, DateTimeKind.Utc);
+        var boots = new[]
+        {
+            Boot(change.AddDays(-3), 60), Boot(change.AddDays(-2), 50), Boot(change.AddDays(-1), 55),
+            Boot(change.AddHours(5), 40), Boot(change.AddHours(10), 42),
+        };
+        var c = BootReport.Compare(boots, change);
+        Assert.Equal(55.0, c.Before, "before median");
+        Assert.Equal(41.0, c.After, "after median of two");
+        Assert.Equal(14.0, c.Saved, "saved");
+        Assert.Equal("You saved 14 s at every start.", BootReport.Summary(c), "summary");
+    }
+
+    public static void NoChangeMeansOnlyBefore()
+    {
+        var now = DateTime.UtcNow;
+        var c = BootReport.Compare(new[] { Boot(now.AddDays(-1), 30), Boot(now, 34) }, null);
+        Assert.Equal(32.0, c.Before, "usual start");
+        Assert.True(c.After is null && c.Saved is null, "no after");
+        Assert.Equal("Your PC usually takes 32 s to start.", BootReport.Summary(c), "summary");
+        Assert.True(BootReport.Summary(BootReport.Compare(Array.Empty<BootRecord>(), null)).StartsWith("No start time yet"), "empty");
+    }
+
+    public static void SecondsReadEasily()
+    {
+        Assert.Equal("8.4 s", BootReport.Seconds(8.42), "under 10");
+        Assert.Equal("48 s", BootReport.Seconds(48.4), "under a minute");
+        Assert.Equal("1 min 12 s", BootReport.Seconds(72), "over a minute");
+        Assert.Equal("5.0 s", BootReport.Seconds(-5), "no minus sign");
+    }
+
+    public static void HistoryKeepsEachStartOnce()
+    {
+        var file = Path.Combine(Path.GetTempPath(), "sergeant-boot-test-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var time = new DateTime(2026, 12, 1, 8, 0, 0, DateTimeKind.Utc);
+            var history = new BootHistory(file);
+            Assert.Equal(2, history.Merge(new[] { Boot(time, 50), Boot(time.AddDays(1), 45) }), "first read");
+            Assert.Equal(0, history.Merge(new[] { Boot(time.AddSeconds(1), 50) }), "same start again");
+            Assert.Equal(2, new BootHistory(file).All.Count, "saved and loaded");
+        }
+        finally
+        {
+            File.Delete(file);
+        }
+    }
+}
+
+public static class StartLaterTests
+{
+    private static StartupItem Item(string name, string command = "\"C:\\Apps\\app.exe\" /min",
+        StartupScope scope = StartupScope.CurrentUser, StartupSource source = StartupSource.Registry) => new()
+    {
+        Key = name, Name = name, Command = command, FilePath = CommandLine.ProgramPart(command), Scope = scope, Source = source,
+    };
+
+    public static void TaskNameIsSafeAndStable()
+    {
+        var item = Item("My: App <Beta>?");
+        var name = StartLater.TaskName(item);
+        Assert.True(name.StartsWith(StartLater.TaskPrefix), "prefix");
+        Assert.True(name.IndexOfAny("\\/:*?\"<>|".ToCharArray(), StartLater.TaskPrefix.Length) < 0, $"no bad characters: {name}");
+        Assert.Equal(name, StartLater.TaskName(item), "same name every time");
+        Assert.True(StartLater.TaskName(Item("A")) != StartLater.TaskName(Item("A", scope: StartupScope.AllUsers)), "id code differs");
+    }
+
+    public static void DelayAndDescriptionRoundTrip()
+    {
+        Assert.Equal("PT2M", StartLater.Delay(2), "delay text");
+        Assert.Equal(2, StartLater.ParseDelay("PT2M"), "minutes");
+        Assert.Equal(2, StartLater.ParseDelay("PT90S"), "seconds rounded");
+        Assert.Equal(null, StartLater.ParseDelay("soon"), "bad text");
+        var id = Item("Steam").Id;
+        Assert.Equal(id, StartLater.ItemIdFrom(StartLater.Description(id)), "entry id");
+        Assert.Equal(null, StartLater.ItemIdFrom("Some other task"), "not ours");
+    }
+
+    public static void OnlyOwnAppsWithAProgramFile()
+    {
+        Assert.True(StartLater.CanStartLater(Item("App")), "own Run entry");
+        Assert.True(!StartLater.CanStartLater(Item("App", scope: StartupScope.AllUsers)), "all users");
+        Assert.True(!StartLater.CanStartLater(Item("App", source: StartupSource.Task)), "task");
+        Assert.True(!StartLater.CanStartLater(Item("App", "app.exe")), "no full path");
+        Assert.True(!StartLater.CanStartLater(Item("App") with { Enabled = false }), "turned off");
+        Assert.True(!StartLater.CanStartLater(Item("App") with { StartLaterMinutes = 1 }), "already later");
+        Assert.True(!(Item("App") with { StartLaterMinutes = 2 }).CanSwitch, "no switch while later");
+    }
+
+    public static void StartLaterChangeReadsPlainly()
+    {
+        var change = new ChangeRecord
+        {
+            Time = DateTime.UtcNow, ItemId = "x", Name = "App", TurnedOn = false, NewValue = "AA==",
+            Kind = ChangeRecord.StartLaterKind, DelayMinutes = 2,
+        };
+        Assert.Equal("Starts 2 min later", change.Action, "action");
+        Assert.Equal("starts at sign-in again", change.UndoText, "undo text");
+    }
+}

@@ -1,5 +1,15 @@
 # Change log
 
+## 1.1.0
+
+- **Boot Timer** (new page): how long your PC takes to start, as Windows itself measured it, before and after your
+  last change. It only reads Windows' own start-time log. If Windows locks that log, Admin Mode can read it.
+- **Sneak Alert** (gear menu, off until you turn it on): Sergeant Startup waits in the tray and tells you when an app
+  adds itself to the start of Windows. To do this, it adds one entry of its own to the start; turning it off removes it.
+- **Start Later**: an app you need can start 1 or 2 minutes after sign-in instead of at once. A pop-up shows what
+  changes first. **Start at Once** or **Undo** puts it back.
+- Opening the program a second time brings back the window that is already open.
+
 ## 1.0.0
 
 First public version.
