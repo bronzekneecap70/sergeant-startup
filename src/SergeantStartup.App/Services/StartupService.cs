@@ -180,6 +180,14 @@ public static class StartupService
     {
         if (!item.CanChange) throw new NeedsAdminException();
 
+        // Switching an app back is the same as Undo of the last change: the exact old value comes back, and My Changes
+        // shows one undone change instead of two changes that cancel each other out.
+        if (history.LastOpen(item.Id) is { } last && last.TurnedOn != on)
+        {
+            Undo(last, history);
+            return last;
+        }
+
         if (Demo)
         {
             var demo = new ChangeRecord
@@ -285,6 +293,11 @@ public static class StartupService
         using var approved = OpenApproved(hive, source);
         if (change.OldValue is null) approved.DeleteValue(key, throwOnMissingValue: false); // there was no switch before
         else approved.SetValue(key, Convert.FromBase64String(change.OldValue), RegistryValueKind.Binary);
+
+        // Read it back: Undo is reported as done only when Windows really has the old value again.
+        var now = approved.GetValue(key) as byte[];
+        var back = change.OldValue is null ? now is null : now is not null && Convert.ToBase64String(now) == change.OldValue;
+        if (!back) throw new IOException("Windows did not keep the old value.");
         history.MarkUndone(change);
         Log.Info("change", $"Undo {change.Action}: {change.ItemId}");
     }

@@ -20,7 +20,7 @@ public sealed class AppsPage : Page
         "Turning an app off does not delete it: it still opens when you click it, and you can turn it on again at any time " +
         "(Undo is on My Changes). This is the same switch as Task Manager > Startup apps.";
 
-    private readonly AppCatalog _catalog;
+    private AppCatalog _catalog;
     private readonly StackPanel _list = new();
     private readonly TextBlock _summary = Ui.Text("", 15, "MutedBrush");
     private readonly Button _turnOffSuggested;
@@ -47,8 +47,20 @@ public sealed class AppsPage : Page
         _details.Margin = new Thickness(0, 6, 0, 0);
         _details.HorizontalAlignment = HorizontalAlignment.Left;
 
+        var learn = Ui.Button("Learn the Enemy", (_, _) => LearnTheEnemy(), "GhostButton",
+            "Downloads the newest app list from GitHub, so Sergeant Startup knows more apps. Asks before it goes Online.");
+        learn.Margin = new Thickness(10, 6, 0, 0);
+        var learnInfo = Ui.Info("Learn the Enemy downloads the newest list of known apps (what each app does and how much it " +
+                                "slows the start) from Sergeant Startup's GitHub page. It sends nothing: not your app list, not " +
+                                "your PC name. For an app that is still unknown, click Look It Up on its row.");
+        learnInfo.VerticalAlignment = VerticalAlignment.Bottom;
+        learnInfo.Margin = new Thickness(4, 0, 0, 6);
+        var buttons = new WrapPanel();
+        buttons.Children.Add(_details);
+        buttons.Children.Add(learn);
+        buttons.Children.Add(learnInfo);
         var header = Ui.Header(Core.Pages.StartupApps, PageInfo, _summary);
-        header.Children.Add(_details);
+        header.Children.Add(buttons);
         Content.Children.Add(Layout(header, _list));
 
         FooterLine.Text = "Tick apps to change several at once.";
@@ -104,6 +116,61 @@ public sealed class AppsPage : Page
     /// <summary>Screenshots show one "New" tag, on the example app that is not on the advice list.</summary>
     private static IReadOnlySet<string> DemoNew(IEnumerable<StartupItem> items) =>
         items.Where(i => i.Key == "Tray Helper").Select(i => i.Id).ToHashSet();
+
+    private async void LearnTheEnemy()
+    {
+        if (!Network.Enabled)
+        {
+            if (Dialog.Ask(Host, "Go Online?", "Learn the Enemy downloads the newest app list from GitHub. It sends nothing " +
+                                               "about your PC or your apps.\n\n" + Network.Explanation,
+                    "Go Online and Learn", "Cancel") != 0) return;
+            Network.SetEnabled(true);
+        }
+
+        var before = _items.Count(r => !r.Advice.Known && r.Item.FileExists);
+        try
+        {
+            Host.Cursor = System.Windows.Input.Cursors.Wait;
+            var newer = await AppList.DownloadNewerAsync(_catalog);
+            Host.Cursor = null;
+            if (newer is null)
+            {
+                Dialog.Message(Host, "The list is up to date",
+                    $"Sergeant Startup already has the newest app list ({_catalog.Count} apps)." +
+                    (before > 0 ? " For an app that is still unknown, click Look It Up on its row." : ""));
+                return;
+            }
+            var oldCount = _catalog.Count;
+            _catalog = newer;
+            Host.Say(Refresh());
+            var after = _items.Count(r => !r.Advice.Known && r.Item.FileExists);
+            Dialog.Message(Host, "Sergeant Startup learned new apps",
+                $"The app list now has {newer.Count} apps ({Math.Max(0, newer.Count - oldCount)} new). " +
+                $"Unknown apps on this PC: {before} before, {after} now.");
+        }
+        catch (UpdateException ex)
+        {
+            Dialog.Message(Host, "Learn the Enemy did not work", ex.Message);
+        }
+        finally
+        {
+            Host.Cursor = null;
+        }
+    }
+
+    private void LookUp(StartupItem item)
+    {
+        var query = Uri.EscapeDataString($"\"{item.FileName}\" {item.Name} startup what is it");
+        try
+        {
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(
+                "https://duckduckgo.com/?q=" + query) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            Dialog.Message(Host, "The browser did not open", "Search the web for: " + item.Name);
+        }
+    }
 
     private void ToggleDetails()
     {
@@ -170,6 +237,15 @@ public sealed class AppsPage : Page
             tags.Children.Add(Ui.Tag("Needs admin", "KhakiBrush", "KhakiTagBrush",
                 "This app starts for every user of this PC, so changing it needs admin rights. Click the button and " +
                 "Sergeant Startup explains Admin Mode first. Nothing changes until you allow it."));
+        if (!advice.Known && item.FileExists)
+        {
+            var look = Ui.Button("Look It Up", (_, _) => LookUp(item), "GhostButton",
+                "Opens a web search for this app in your browser, so you can see what it is. Only the app's name goes to the search page.");
+            look.Padding = new Thickness(8, 1, 8, 1);
+            look.FontSize = 11;
+            look.Margin = new Thickness(0, 0, 6, 0);
+            tags.Children.Add(look);
+        }
         if (!item.FileExists)
             tags.Children.Add(Ui.Tag("Program missing", "WarnBrush", "WarnTagBrush",
                 "The program file is not on this PC any more, so this entry does nothing at start."));
@@ -191,22 +267,14 @@ public sealed class AppsPage : Page
             name.ToolTip = advice.Why;
         }
 
-        var action = item.Enabled
-            ? Ui.Button("Turn Off", (_, _) => Change(new[] { rated }, on: false), rated.IsSuggested ? "PrimaryButton" : "BaseButton")
-            : Ui.Button("Turn On", (_, _) => Change(new[] { rated }, on: true));
-        action.Margin = new Thickness(16, 0, 0, 0);
-        action.VerticalAlignment = VerticalAlignment.Center;
-        action.MinWidth = 104;
-        if (!item.CanChange)
-        {
-            // The click explains Admin Mode first; nothing changes here.
-            action = Ui.Button(item.Enabled ? "Turn Off" : "Turn On",
-                (_, _) => AdminMode.Offer(Host, $"{item.Name} starts for every user of this PC."), "BaseButton",
+        // On/off switch like on a phone: right = starts with Windows, left = does not. A click asks first.
+        var action = item.CanChange
+            ? Ui.Switch(item.Enabled, (_, _) => Change(new[] { rated }, on: !item.Enabled),
+                item.Enabled ? "On: it starts with Windows. Click to turn it off (you confirm first)."
+                             : "Off: it does not start with Windows. Click to turn it on again (you confirm first).")
+            : Ui.Switch(item.Enabled, (_, _) => AdminMode.Offer(Host, $"{item.Name} starts for every user of this PC."),
                 "Needs admin rights. Click to see how Admin Mode works. Nothing changes without your OK.");
-            action.Margin = new Thickness(16, 0, 0, 0);
-            action.VerticalAlignment = VerticalAlignment.Center;
-            action.MinWidth = 104;
-        }
+        action.Margin = new Thickness(16, 0, 0, 0);
 
         var row = new DockPanel();
         DockPanel.SetDock(action, Dock.Right);

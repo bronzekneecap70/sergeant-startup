@@ -96,6 +96,7 @@ public sealed class ChangesPage : Page
         if (changes.Count == 0) return;
         var list = string.Join("\n", changes.Select(c => $"•  {c.Name} ({(c.TurnedOn ? "goes back to off" : "goes back to on")})"));
         var title = changes.Count == 1 ? "Undo this change?" : $"Undo {changes.Count} changes?";
+        Log.Info("undo", $"Undo clicked for {changes.Count} change(s)");
         if (Dialog.Ask(Host, title, list, "Undo", "Cancel") != 0) return;
 
         var done = new List<string>();

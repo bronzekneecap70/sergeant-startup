@@ -40,6 +40,57 @@ public static class Ui
     }
 
     /// <summary>The (i) mark: details on hover, so the page itself stays short.</summary>
+    /// <summary>
+    /// An on/off switch like on a phone: knob on the right and green = on, knob on the left and grey = off, with the
+    /// word next to it. The click only asks for the change; the switch shows the new state after the change is done.
+    /// </summary>
+    public static Button Switch(bool on, RoutedEventHandler click, string tooltip)
+    {
+        var knob = new Ellipse
+        {
+            Width = 18,
+            Height = 18,
+            Margin = new Thickness(3, 0, 3, 0),
+            VerticalAlignment = VerticalAlignment.Center,
+            HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left,
+        };
+        knob.Color(Shape.FillProperty, on ? "OnAccentBrush" : "MutedBrush");
+        var track = new Border
+        {
+            Width = 50,
+            Height = 28,
+            CornerRadius = new CornerRadius(14),
+            BorderThickness = new Thickness(1.5),
+            Child = knob,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        track.Color(Border.BackgroundProperty, on ? "AccentBrush" : "InputBrush")
+             .Color(Border.BorderBrushProperty, on ? "AccentBrush" : "LineBrush");
+
+        var label = Text(on ? "On" : "Off", 14, on ? "TextBrush" : "MutedBrush", strong: true);
+        label.Width = 30;
+        label.TextAlignment = TextAlignment.Right;
+        label.VerticalAlignment = VerticalAlignment.Center;
+        label.Margin = new Thickness(0, 0, 10, 0);
+
+        var content = new StackPanel { Orientation = Orientation.Horizontal, Background = Brushes.Transparent };
+        content.Children.Add(label);
+        content.Children.Add(track);
+
+        var template = new ControlTemplate(typeof(Button)) { VisualTree = new FrameworkElementFactory(typeof(ContentPresenter)) };
+        var button = new Button
+        {
+            Content = content,
+            Template = template,
+            Cursor = System.Windows.Input.Cursors.Hand,
+            ToolTip = tooltip,
+            VerticalAlignment = VerticalAlignment.Center,
+        };
+        System.Windows.Automation.AutomationProperties.SetName(button, on ? "On" : "Off");
+        button.Click += click;
+        return button;
+    }
+
     public static ContentControl Info(string tooltip)
     {
         var mark = new ContentControl { ToolTip = tooltip };

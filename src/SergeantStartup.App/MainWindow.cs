@@ -78,7 +78,7 @@ public sealed partial class MainWindow : Window
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
 
         History = StartupService.Demo ? DemoHistory() : new ChangeHistory(AppData.ChangesFile);
-        var catalog = AppCatalog.FromJson(AppData.ReadBuiltIn("data/apps.json"));
+        var catalog = AppList.Load();
         Log.Info("app", $"App list version {catalog.Version}, {catalog.Count} apps");
 
         _apps = new AppsPage(this, catalog);

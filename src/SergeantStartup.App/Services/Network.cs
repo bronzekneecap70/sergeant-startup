@@ -57,6 +57,6 @@ public static class Network
     public const string Explanation =
         "Offline: Sergeant Startup makes no connections at all. " +
         "Online: it connects only when you click Send in Report a Bug or Request a Feature (it sends only the text you see), " +
-        "or Check for Updates (it reads the newest version number from GitHub). " +
+        "Check for Updates or Learn the Enemy (it downloads the newest version or app list from GitHub). " +
         "It never sends your app list, your PC name or your user name.";
 }
