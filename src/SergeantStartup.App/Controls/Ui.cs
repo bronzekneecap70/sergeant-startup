@@ -54,7 +54,7 @@ public static class Ui
             VerticalAlignment = VerticalAlignment.Center,
             HorizontalAlignment = on ? HorizontalAlignment.Right : HorizontalAlignment.Left,
         };
-        knob.Color(Shape.FillProperty, on ? "OnAccentBrush" : "MutedBrush");
+        knob.Color(Shape.FillProperty, on ? "BubbleBrush" : "MutedBrush");
         var track = new Border
         {
             Width = 50,
