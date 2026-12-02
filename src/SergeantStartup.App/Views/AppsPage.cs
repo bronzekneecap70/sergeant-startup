@@ -252,12 +252,12 @@ public sealed class AppsPage : Page
                 "PC is ready sooner. A Task Scheduler task of Sergeant Startup starts it. Click Start at Once to change it back."));
         else if (StartLater.CanStartLater(item) && advice.Verdict != Verdict.TurnOff)
         {
-            var later = Ui.Button("Start Later", (_, _) => AskStartLater(rated), "GhostButton",
+            var startLater = Ui.Button("Start Later", (_, _) => AskStartLater(rated), "GhostButton",
                 "Starts this app 1 or 2 minutes after sign-in instead of at once, so the PC is ready sooner. You see what changes first.");
-            later.Padding = new Thickness(8, 1, 8, 1);
-            later.FontSize = 11;
-            later.Margin = new Thickness(0, 0, 6, 6);
-            tags.Children.Add(later);
+            startLater.Padding = new Thickness(8, 1, 8, 1);
+            startLater.FontSize = 11;
+            startLater.Margin = new Thickness(0, 0, 6, 6);
+            tags.Children.Add(startLater);
         }
         if (!item.FileExists)
             tags.Children.Add(Ui.Tag("Program missing", "WarnBrush", "WarnTagBrush",
