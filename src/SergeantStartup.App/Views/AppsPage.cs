@@ -243,7 +243,7 @@ public sealed class AppsPage : Page
                 "Opens a web search for this app in your browser, so you can see what it is. Only the app's name goes to the search page.");
             look.Padding = new Thickness(8, 1, 8, 1);
             look.FontSize = 11;
-            look.Margin = new Thickness(0, 0, 6, 0);
+            look.Margin = new Thickness(0, 0, 6, 6);
             tags.Children.Add(look);
         }
         if (item.StartLaterMinutes is { } later)
