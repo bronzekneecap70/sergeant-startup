@@ -14,6 +14,8 @@
 
 </div>
 
+<p align="center"><a href="https://github.com/bronzekneecap70/PixelPosse"><b>🔥 Part of the Pixel Posse</b></a>: eight free Windows helpers with pixel-art mascots. Get them all in one download.</p>
+
 > [!WARNING]
 > **This is a very early version.** Not all features have been fully tested, so please use it at your own risk and be
 > careful. Undo buttons are there, but do not count on them: check each change before you make it.
