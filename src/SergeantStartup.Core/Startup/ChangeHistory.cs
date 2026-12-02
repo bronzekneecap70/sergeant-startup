@@ -59,7 +59,8 @@ public sealed class ChangeHistory
     public void Add(ChangeRecord change)
     {
         _changes.Add(change);
-        Save();
+        try { Save(); }
+        catch { _changes.Remove(change); throw; } // not saved = not done: the caller stops before any change
     }
 
     /// <summary>Takes out a change that did not happen (Windows refused it after the history was saved).</summary>

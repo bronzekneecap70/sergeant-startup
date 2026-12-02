@@ -86,9 +86,12 @@ public class Dialog : Window
         return button;
     }
 
+    /// <summary>The title for the log when the real title holds an app name (the log never lists the user's apps).</summary>
+    public string? LogTitle { get; set; }
+
     public int ShowAndWait()
     {
-        Log.Info("dialog", Title);
+        Log.Info("dialog", LogTitle ?? Title);
         ShowDialog();
         return Result;
     }
@@ -103,9 +106,12 @@ public class Dialog : Window
     }
 
     /// <summary>A question. Returns the index of the clicked button (0 = the first), or -1.</summary>
-    public static int Ask(Window? owner, string title, string text, params string[] buttons)
+    public static int Ask(Window? owner, string title, string text, params string[] buttons) =>
+        Ask(owner, title, null, text, buttons);
+
+    public static int Ask(Window? owner, string title, string? logTitle, string text, params string[] buttons)
     {
-        var dialog = new Dialog(owner, title);
+        var dialog = new Dialog(owner, title) { LogTitle = logTitle };
         dialog.AddText(text);
         for (var i = 0; i < buttons.Length; i++) dialog.AddButton(buttons[i], primary: i == 0);
         return dialog.ShowAndWait();

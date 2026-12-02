@@ -65,7 +65,7 @@ public partial class App : Application
         e.Handled = true;
 
         var text = $"Error code: {code}\n\n{root.GetType().Name}: {root.Message}\n\n" +
-                   "Nothing was changed on your PC. To tell us about it, use Report a Bug in the gear menu: the code is filled in." +
+                   "The last step may not have finished. My Changes shows every change that was made. To tell us about it, use Report a Bug in the gear menu: the code is filled in." +
                    (fatal ? "\n\nThe program will now close. Please start it again." : "");
         try
         {

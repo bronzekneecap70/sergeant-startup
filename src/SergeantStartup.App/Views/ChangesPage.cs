@@ -113,8 +113,7 @@ public sealed class ChangesPage : Page
             {
                 needAdmin.Add(change.Name);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException
-                                           or System.IO.IOException or System.IO.InvalidDataException or InvalidOperationException)
+            catch (Exception ex)
             {
                 Log.Error("undo", ex);
                 failed.Add(change.Name);

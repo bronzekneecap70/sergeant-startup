@@ -5,7 +5,8 @@ namespace SergeantStartup.App.Services;
 
 /// <summary>
 /// The Online/Offline switch. A new copy of the program starts Offline. Offline makes no connections at all.
-/// Online connects only when the user clicks Send in "Report a Bug" or "Request a Feature", or "Check for Updates".
+/// Online connects only when the user clicks Send in "Report a Bug" or "Request a Feature", "Check for Updates" or
+/// "Learn the Enemy". (Look It Up opens the user's browser; that is the browser's connection, after a click.)
 /// </summary>
 public static class Network
 {

@@ -113,3 +113,18 @@ public static class AppListTests
         }
     }
 }
+
+public static class MatchTests
+{
+    public static void FileNamesMatchOnlyAsWholeNames()
+    {
+        var catalog = AppCatalog.FromJson(File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "data", "apps.json")));
+        StartupItem Item(string command) => new()
+        {
+            Key = "x", Name = "x", Source = StartupSource.Registry, Scope = StartupScope.CurrentUser,
+            Command = command, FilePath = null,
+        };
+        Assert.True(catalog.KnownName(Item("\"C:\\Apps\\Twitch\\Twitch.exe\" --tray")) != "itch", "twitch.exe is not itch.exe");
+        Assert.Equal("itch", catalog.KnownName(Item("\"C:\\Games\\itch\\itch.exe\"")), "itch.exe itself");
+    }
+}

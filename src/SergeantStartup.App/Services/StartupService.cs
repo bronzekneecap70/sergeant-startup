@@ -129,7 +129,12 @@ public static class StartupService
         var exists = true;
         if (program is not null && Path.IsPathRooted(program))
         {
-            exists = File.Exists(program);
+            // "Missing" only when the path is certain (quoted, or with a program ending) and its drive is there:
+            // an unquoted path with spaces or an unplugged drive must not look like a dead entry.
+            var certain = command.TrimStart().StartsWith('"') ||
+                          new[] { ".exe", ".com", ".bat", ".cmd", ".lnk" }.Any(e => program.EndsWith(e, StringComparison.OrdinalIgnoreCase));
+            var driveThere = Path.GetPathRoot(program) is { Length: > 0 } root && Directory.Exists(root);
+            exists = File.Exists(program) || !certain || !driveThere;
             if (exists)
             {
                 try
@@ -225,7 +230,7 @@ public static class StartupService
             history.Remove(change); // nothing changed, so the history must not list it
             throw;
         }
-        Log.Info("change", $"{change.Action}: {item.Id}");
+        Log.Info("change", $"{change.Action}: {item.Scope} {item.Source}"); // no app names in the log
         return change;
     }
 
@@ -283,7 +288,9 @@ public static class StartupService
 
         if (source == StartupSource.Task)
         {
-            ScheduledTasks.SetEnabled(key, TaskSwitch.IsOn(change.OldValue));
+            var wanted = TaskSwitch.IsOn(change.OldValue);
+            ScheduledTasks.SetEnabled(key, wanted);
+            if (ScheduledTasks.IsEnabled(key) != wanted) throw new IOException("Task Scheduler did not keep the old state.");
             history.MarkUndone(change);
             Log.Info("change", $"Undo {change.Action}: scheduled task");
             return;
@@ -299,7 +306,7 @@ public static class StartupService
         var back = change.OldValue is null ? now is null : now is not null && Convert.ToBase64String(now) == change.OldValue;
         if (!back) throw new IOException("Windows did not keep the old value.");
         history.MarkUndone(change);
-        Log.Info("change", $"Undo {change.Action}: {change.ItemId}");
+        Log.Info("change", $"Undo {change.Action}: {scope} {source}");
     }
 
     private static (StartupScope Scope, StartupSource Source, string Key) ParseId(string id)
@@ -408,7 +415,7 @@ internal static class ScheduledTasks
         string user = logon.UserId ?? "";
         if (user.Length > 0 && !IsMe(user)) return null;
         var scope = user.Length == 0 ? StartupScope.AllUsers : StartupScope.CurrentUser;
-        bool enabled = task.Enabled && (bool)logon.Enabled;
+        bool enabled = task.Enabled; // the switch changes this flag, so it is the state that is shown
         return new Found((string)task.Path, (string)task.Name, command, scope, enabled);
     }
 

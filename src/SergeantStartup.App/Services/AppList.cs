@@ -61,8 +61,15 @@ public static class AppList
         catch (InvalidDataException ex) { throw new UpdateException("The online app list is damaged, so it was not used.", ex); }
         if (online.Version <= current.Version) return null;
 
-        Directory.CreateDirectory(AppData.Folder);
-        File.WriteAllText(SavedFile, json);
+        try
+        {
+            Directory.CreateDirectory(AppData.Folder);
+            File.WriteAllText(SavedFile, json);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            throw new UpdateException("Sergeant Startup could not save the new app list on this PC.", ex);
+        }
         Log.Info("applist", $"Downloaded app list version {online.Version}, {online.Count} apps");
         return online;
     }

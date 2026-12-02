@@ -506,7 +506,7 @@ public sealed partial class MainWindow : Window
         dialog.AddText("It shows the apps that start with Windows and turns off the ones you pick, with the same switch as " +
                        "Task Manager. It deletes nothing, keeps the old setting for Undo, and asks for admin rights only when you start Admin Mode.", 14.5);
         dialog.AddText("Privacy: it works Offline. Online, it connects only when you click Send in Report a Bug or Request a " +
-                       "Feature (it sends only the text you see) or Check for Updates. Your app list, settings, change list " +
+                       "Feature (it sends only the text you see), Check for Updates or Learn the Enemy. Your app list, settings, change list " +
                        "and logs stay on this PC.", 14.5);
         dialog.AddText("Fonts: Black Ops One, Saira and Press Start 2P, under the SIL Open Font License 1.1.", 13.5, "MutedBrush");
         dialog.AddButton("OK", primary: true);

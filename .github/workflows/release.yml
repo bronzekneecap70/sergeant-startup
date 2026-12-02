@@ -70,6 +70,11 @@ jobs:
           Compress-Archive -Path out/SergeantStartup.exe -DestinationPath out/SergeantStartup.zip
           (Get-FileHash out/SergeantStartup.exe -Algorithm SHA256).Hash.ToLower() | Set-Content -NoNewline out/SergeantStartup.exe.sha256
 
+      - name: Make the release note links absolute
+        if: steps.version.outputs.exists != 'true'
+        shell: pwsh
+        run: (Get-Content .github/release-notes.md -Raw).Replace('](../../', '](https://github.com/${{ github.repository }}/') | Set-Content -NoNewline .github/release-notes.md
+
       - name: Create the release
         if: steps.version.outputs.exists != 'true'
         shell: pwsh

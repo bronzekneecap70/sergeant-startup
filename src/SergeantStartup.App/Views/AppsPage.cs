@@ -386,7 +386,8 @@ public sealed class AppsPage : Page
             text += on
                 ? "\n\nA scheduled task is turned on again in Task Scheduler."
                 : "\n\nA scheduled task is disabled in Task Scheduler. It is not deleted.";
-        if (Dialog.Ask(Host, title, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
+        var logTitle = $"{(on ? "Turn on" : "Turn off")} {items.Count} app(s)?";
+        if (Dialog.Ask(Host, title, logTitle, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
 
         var done = new List<string>();
         var failed = new List<string>();
@@ -403,8 +404,9 @@ public sealed class AppsPage : Page
                 Log.Warn("change", $"Needs admin: {ex.InnerException?.GetType().Name}");
                 needAdmin.Add(rated.Item.Name);
             }
-            catch (Exception ex) when (ex is UnauthorizedAccessException or System.Security.SecurityException or System.IO.IOException)
+            catch (Exception ex)
             {
+                // One app that fails must not stop the others or hide what was already done.
                 Log.Error("change", ex);
                 failed.Add(rated.Item.Name);
             }
@@ -416,7 +418,7 @@ public sealed class AppsPage : Page
         var result = done.Count == 0 ? "" : on
             ? $"Turned on: {string.Join(", ", done)}. {(done.Count == 1 ? "It starts" : "They start")} with Windows again from the next sign-in."
             : $"Turned off: {string.Join(", ", done)}. {(done.Count == 1 ? "It does" : "They do")} not start with Windows any more. " +
-              $"If {(done.Count == 1 ? "it is" : "one is")} open now, it keeps running until you close it or restart the PC. Undo is on My Changes.";
+              $"If {(done.Count == 1 ? "it is" : "one is")} open now, it keeps running until you close it or restart the PC. To change it back, flip the switch again.";
         if (failed.Count > 0)
             result += (result.Length > 0 ? "\n\n" : "") + $"Windows did not allow the change for: {string.Join(", ", failed)}. Nothing was changed for {(failed.Count == 1 ? "it" : "them")}.";
         if (done.Count > 0 || failed.Count > 0)

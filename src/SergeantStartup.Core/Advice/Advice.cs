@@ -137,6 +137,16 @@ public sealed class AppCatalog
         // name or the command tells which app it is.
         return _apps.FirstOrDefault(a =>
             a.Names.Any(n => key.Contains(n) || command.Contains(n)) ||
-            a.Files.Any(f => command.Contains(f)));
+            a.Files.Any(f => ContainsFileName(command, f)));
+    }
+
+    /// <summary>"f" as a whole file name in the command: "itch.exe" must not match "twitch.exe".</summary>
+    private static bool ContainsFileName(string command, string file)
+    {
+        for (var at = command.IndexOf(file, StringComparison.Ordinal); at >= 0; at = command.IndexOf(file, at + 1, StringComparison.Ordinal))
+        {
+            if (at == 0 || command[at - 1] is '\\' or '/' or ' ' or '"' or '\'') return true;
+        }
+        return false;
     }
 }

@@ -29,8 +29,8 @@ Sergeant Startup shows every app that starts with Windows and marks it:
 | 🟡 **Your call** | Some people need it at start, some do not (cloud sync, mouse and keyboard software). |
 | 🟢 **Keep** | Leave it on (security, drivers). |
 
-Each app also gets a rough **Slows start** rating (high, medium or low). It is an estimate from a built-in list of about
-100 common apps, not a measurement.
+Each app also gets a rough **Slows start** rating (high, medium or low). It is an estimate from a list of about 100 common
+apps, not a measurement. **Learn the Enemy** downloads the newest version of that list (it sends nothing).
 
 Your guide is **Sgt. Bootstrap**, a pixel-art drill sergeant who yells at apps so you do not have to.
 
@@ -58,7 +58,7 @@ recruit stands out.
 
 ## 🛡️ How it changes things (and what it never does)
 
-- **Same switch as Task Manager.** Turning an app off flips the same "StartupApproved" switch that Task Manager's
+- **Same switch as Task Manager.** Flipping an app's switch to Off flips the same "StartupApproved" switch that Task Manager's
   *Startup apps* page uses, so both always agree.
 - **Nothing is deleted.** No registry value, shortcut or file is removed. The app still opens when you click it.
 - **Old value first.** Before each change, the old setting goes into the change list on your PC. **Undo** puts back
@@ -105,8 +105,12 @@ Short version: **what happens on your PC stays on your PC.**
 | Feature | What is sent |
 |---|---|
 | Check for Updates | Nothing. It reads the newest version from this GitHub page. With **Update Now**, it downloads the new SergeantStartup.exe and checks its SHA-256 before use. |
-| Report a Bug | Only what you type, plus (if you select the box) the last lines of the log. You see the full text before you click **Send**. |
-| Request a Feature | Only what you type, plus the program version. |
+| Learn the Enemy | Nothing. It downloads the newest list of known apps from this GitHub page. |
+| Report a Bug | Only what you type, plus the program version, the Windows version and (if you select the box) the last lines of the log. You see the full text before you click **Send**. |
+| Request a Feature | Only what you type, plus the program version, the Windows version and the page you were on. You see the full text before you click **Send**. |
+
+**Look It Up** (on an app that Sergeant Startup does not know) opens a web search in your browser. Only that one
+app's name goes to the search page, and only when you click.
 
 **Logs:** one small log file per day, deleted after 7 days. No user name, no PC name, no app list. It stays on your
 PC. Click the **gear**, then **Open Logs Folder**, to read it.
@@ -164,8 +168,8 @@ dotnet publish src/SergeantStartup.App -c Release -o out
 
 ## ⚠️ Good to know
 
-The marks and ratings are advice from a built-in list, not a measurement of your PC. When an app is not on the
-list, it says **Not on my list**: search its name before you turn it off. All product names are trademarks of their
+The marks and ratings are advice from a list of common apps, not a measurement of your PC. When an app is not on the
+list, it says **Not on my list**: click **Look It Up** and read about it before you turn it off. All product names are trademarks of their
 owners. Sergeant Startup has no connection to any of these companies.
 
 **Credits:** fonts [Black Ops One](https://fonts.google.com/specimen/Black+Ops+One),
