@@ -77,9 +77,11 @@ public static class BootTimer
     }
 
     /// <summary>Example start times for screenshots: slower before the example changes, faster after.</summary>
+    private static readonly DateTime DemoNow = DateTime.UtcNow; // one fixed "now", so reading again adds no copies
+
     private static IEnumerable<BootRecord> DemoBoots()
     {
-        var now = DateTime.UtcNow;
+        var now = DemoNow;
         var before = new[] { 58_400, 61_900, 55_200, 63_100, 57_800 };
         var after = new[] { 39_600, 41_200, 38_100 };
         for (var i = 0; i < before.Length; i++)
