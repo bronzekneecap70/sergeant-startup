@@ -56,6 +56,18 @@ for all the red ones (you see the list first).
 **NEW tag.** An app that added itself to the start since your last visit gets a **NEW** tag, so a sneaky new
 recruit stands out.
 
+**Start Later.** For an app you need but not right away, click **Start Later**: it starts 1 or 2 minutes after you
+sign in, so Windows is ready sooner. **Start at Once** puts it back.
+
+**Boot Timer.** How long your PC takes to start, as Windows itself measured it, before and after your last change.
+Windows locks this log on many PCs; then **Admin Mode** reads it once (read only), and the times stay saved.
+
+**Sneak Alert.** Turn it on in the gear menu and Sergeant Startup keeps watch from the tray. When an app adds itself to
+the start of Windows, a Windows notice tells you. (To keep watch after a restart, it adds one startup entry of its own;
+turning Sneak Alert off removes it.)
+
+<p align="center"><img src="docs/screenshot-boot.png" width="760" alt="The Boot Timer page: start time before and after your changes"></p>
+
 **My Changes.** Every change, newest first, with **Undo** and **Undo All**.
 
 <p align="center"><img src="docs/screenshot-changes.png" width="760" alt="The My Changes page with Undo buttons"></p>
@@ -70,6 +82,8 @@ recruit stands out.
 - **Old value first.** Before each change, the old setting goes into the change list on your PC. **Undo** puts back
   exactly that value.
 - **Scheduled tasks** are turned off the same way as **Disable** in Task Scheduler. The task is never deleted or edited.
+- **Start Later** turns the app's own start off (the same switch) and makes one Task Scheduler task named
+  "Sergeant Startup - Start Later - ..." that starts it after the delay, with normal rights. Undo deletes only that task.
 - **Never touches** services, drivers, Windows settings, the BIOS or other programs' settings.
 - An app that is open now keeps running until you close it or restart the PC.
 
@@ -117,6 +131,8 @@ Short version: **what happens on your PC stays on your PC.**
 
 **Look It Up** (on an app that Sergeant Startup does not know) opens a web search in your browser. Only that one
 app's name goes to the search page, and only when you click.
+
+**Boot Timer** and **Sneak Alert** only read what is on your PC. They send nothing.
 
 **Logs:** one small log file per day, deleted after 7 days. No user name, no PC name, no app list. It stays on your
 PC. Click the **gear**, then **Open Logs Folder**, to read it.
