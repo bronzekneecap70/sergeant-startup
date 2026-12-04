@@ -391,7 +391,7 @@ public sealed class AppsPage : Page
     private void AskStartLater(RatedItem rated)
     {
         var item = rated.Item;
-        var answer = Dialog.Ask(Host, $"Start {item.Name} later?", "Start an app later?",
+        var answer = Dialog.AskLogged(Host, $"Start {item.Name} later?", "Start an app later?",
             StartLaterText(item.Name),
             "1 Minute Later", "2 Minutes Later", "Cancel");
         if (answer is not (0 or 1)) return;
@@ -428,7 +428,7 @@ public sealed class AppsPage : Page
     private void AskStartAtOnce(RatedItem rated)
     {
         var item = rated.Item;
-        if (Dialog.Ask(Host, $"Start {item.Name} at once again?", "Start an app at once again?",
+        if (Dialog.AskLogged(Host, $"Start {item.Name} at once again?", "Start an app at once again?",
                 $"{item.Name} will start right at sign-in again, and Sergeant Startup deletes its own Start Later task for it.",
                 "Start at Once", "Cancel") != 0) return;
         try
@@ -468,7 +468,7 @@ public sealed class AppsPage : Page
                 ? "\n\nA scheduled task is turned on again in Task Scheduler."
                 : "\n\nA scheduled task is disabled in Task Scheduler. It is not deleted.";
         var logTitle = $"{(on ? "Turn on" : "Turn off")} {items.Count} app(s)?";
-        if (Dialog.Ask(Host, title, logTitle, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
+        if (Dialog.AskLogged(Host, title, logTitle, text, on ? "Turn On" : "Turn Off", "Cancel") != 0) return;
 
         var done = new List<string>();
         var failed = new List<string>();

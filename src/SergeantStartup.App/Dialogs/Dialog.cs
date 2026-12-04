@@ -107,9 +107,14 @@ public class Dialog : Window
 
     /// <summary>A question. Returns the index of the clicked button (0 = the first), or -1.</summary>
     public static int Ask(Window? owner, string title, string text, params string[] buttons) =>
-        Ask(owner, title, null, text, buttons);
+        AskLogged(owner, title, null, text, buttons);
 
-    public static int Ask(Window? owner, string title, string? logTitle, string text, params string[] buttons)
+    /// <summary>
+    /// A question whose title holds an app name: <paramref name="logTitle"/> goes to the log instead. It has its own
+    /// name on purpose: as a second "Ask" with one more text, C# picked it for plain questions too, so the question
+    /// text became a log title and every button moved one place (Cancel then did what the first button does).
+    /// </summary>
+    public static int AskLogged(Window? owner, string title, string? logTitle, string text, params string[] buttons)
     {
         var dialog = new Dialog(owner, title) { LogTitle = logTitle };
         dialog.AddText(text);

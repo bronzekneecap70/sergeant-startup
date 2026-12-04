@@ -9,6 +9,8 @@
 - **Start Later**: an app you need can start 1 or 2 minutes after sign-in instead of at once. A pop-up shows what
   changes first. **Start at Once** or **Undo** puts it back.
 - Opening the program a second time brings back the window that is already open.
+- **Fixed:** in some pop-ups, **Cancel** did what the first button does. For example, Cancel on "Go Online?" still went
+  Online, and Cancel on "Undo this change?" still made the Undo. Now Cancel always cancels.
 
 ## 1.0.0
 
