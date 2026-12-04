@@ -126,10 +126,12 @@ public static class FixTests
     {
         var us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
         var now = new DateTime(2026, 12, 3, 20, 0, 0, DateTimeKind.Local);
-        Assert.Equal("Today, 2:29 PM", TimeText.When(new DateTime(2026, 12, 3, 14, 29, 0, DateTimeKind.Local), now, us), "today");
-        Assert.Equal("Yesterday, 8:05 AM", TimeText.When(new DateTime(2026, 12, 2, 8, 5, 0, DateTimeKind.Local), now, us), "yesterday");
-        Assert.Equal("Nov 30, 1:29 PM", TimeText.When(new DateTime(2026, 11, 30, 13, 29, 0, DateTimeKind.Local), now, us), "this year");
-        Assert.Equal("Dec 30, 2025, 1:29 PM", TimeText.When(new DateTime(2025, 12, 30, 13, 29, 0, DateTimeKind.Local), now, us), "last year");
+        // Newer ICU writes a narrow space before AM/PM; both look the same on screen.
+        string When(DateTime t) => TimeText.When(t, now, us).Replace('\u202F', ' ').Replace('\u00A0', ' ');
+        Assert.Equal("Today, 2:29 PM", When(new DateTime(2026, 12, 3, 14, 29, 0, DateTimeKind.Local)), "today");
+        Assert.Equal("Yesterday, 8:05 AM", When(new DateTime(2026, 12, 2, 8, 5, 0, DateTimeKind.Local)), "yesterday");
+        Assert.Equal("Nov 30, 1:29 PM", When(new DateTime(2026, 11, 30, 13, 29, 0, DateTimeKind.Local)), "this year");
+        Assert.Equal("Dec 30, 2025, 1:29 PM", When(new DateTime(2025, 12, 30, 13, 29, 0, DateTimeKind.Local)), "last year");
     }
 
     public static void WhatsNewShowsOnceAfterAnUpdate()
