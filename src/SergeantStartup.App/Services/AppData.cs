@@ -47,6 +47,9 @@ public sealed class Settings
     /// <summary>Sneak Alert: watch from the tray for apps that add themselves to the start (off until the user turns it on).</summary>
     public bool SneakAlert { get; set; }
 
+    /// <summary>The version that ran last time, for the What's New pop-up after an update.</summary>
+    public string? LastVersion { get; set; }
+
     /// <summary>Where this copy of the .exe was when Online was turned on (a short hash, not the path).</summary>
     public string? OnlineCopy { get; set; }
 

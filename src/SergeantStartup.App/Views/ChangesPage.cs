@@ -82,12 +82,7 @@ public sealed class ChangesPage : Page
         return Ui.Card(row);
     }
 
-    private static string When(DateTime utc)
-    {
-        var local = utc.ToLocalTime();
-        var day = local.Date == DateTime.Today ? "Today" : local.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : local.ToString("d MMM yyyy");
-        return $"{day}, {local:HH:mm}";
-    }
+    private static string When(DateTime utc) => TimeText.When(DateTime.SpecifyKind(utc, DateTimeKind.Utc));
 
     private void UndoAll() => Undo(Undoable());
 

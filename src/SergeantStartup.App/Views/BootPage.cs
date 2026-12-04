@@ -128,10 +128,8 @@ public sealed class BootPage : Page
 
     private static Border BootRow(BootRecord boot, double longest, DateTime? lastChange)
     {
-        var local = boot.Time.ToLocalTime();
-        var day = local.Date == DateTime.Today ? "Today" : local.Date == DateTime.Today.AddDays(-1) ? "Yesterday" : local.ToString("d MMM");
-        var when = Ui.Text($"{day}, {local:HH:mm}", 14);
-        when.Width = 130;
+        var when = Ui.Text(TimeText.When(boot.Time), 14);
+        when.Width = 170;
         when.VerticalAlignment = VerticalAlignment.Center;
 
         var after = lastChange is { } change && boot.Time > change;

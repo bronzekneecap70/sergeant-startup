@@ -109,3 +109,36 @@ public static class StartLaterTests
         Assert.Equal("starts at sign-in again", change.UndoText, "undo text");
     }
 }
+
+public static class FixTests
+{
+    public static void BootStartTimeComesFromTheEventField()
+    {
+        Assert.Equal(new DateTime(2026, 12, 3, 1, 20, 33, 123, DateTimeKind.Utc).AddTicks(4567),
+            BootRecord.StartTime("2026-12-03T01:20:33.123456700Z"), "nine digits after the second");
+        Assert.Equal(new DateTime(2026, 12, 3, 1, 20, 33, DateTimeKind.Utc), BootRecord.StartTime("2026-12-03T01:20:33Z"), "no fraction");
+        Assert.Equal(null, BootRecord.StartTime(""), "missing");
+        Assert.Equal(null, BootRecord.StartTime("1601-01-01T00:00:00.000000000Z"), "empty FILETIME");
+        Assert.Equal(DateTimeKind.Utc, BootRecord.StartTime("2026-12-03T01:20:33Z")!.Value.Kind, "UTC");
+    }
+
+    public static void TimesUseTheClockFormatOfThePc()
+    {
+        var us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+        var now = new DateTime(2026, 12, 3, 20, 0, 0, DateTimeKind.Local);
+        Assert.Equal("Today, 2:29 PM", TimeText.When(new DateTime(2026, 12, 3, 14, 29, 0, DateTimeKind.Local), now, us), "today");
+        Assert.Equal("Yesterday, 8:05 AM", TimeText.When(new DateTime(2026, 12, 2, 8, 5, 0, DateTimeKind.Local), now, us), "yesterday");
+        Assert.Equal("Nov 30, 1:29 PM", TimeText.When(new DateTime(2026, 11, 30, 13, 29, 0, DateTimeKind.Local), now, us), "this year");
+        Assert.Equal("Dec 30, 2025, 1:29 PM", TimeText.When(new DateTime(2025, 12, 30, 13, 29, 0, DateTimeKind.Local), now, us), "last year");
+    }
+
+    public static void WhatsNewShowsOnceAfterAnUpdate()
+    {
+        Assert.True(WhatsNew.For("1.1.1").Count > 0, "lines for 1.1.1");
+        Assert.True(WhatsNew.For("1.1.1-beta").Count > 0, "beta ending ignored");
+        Assert.True(WhatsNew.ShouldShow("1.1.0", "1.1.1", usedBefore: true), "after an update");
+        Assert.True(WhatsNew.ShouldShow(null, "1.1.1", usedBefore: true), "update from a version without the setting");
+        Assert.True(!WhatsNew.ShouldShow(null, "1.1.1", usedBefore: false), "not for a new user");
+        Assert.True(!WhatsNew.ShouldShow("1.1.1", "1.1.1", usedBefore: true), "only once");
+    }
+}

@@ -92,6 +92,7 @@ public sealed partial class MainWindow
                 await SaveDialogAsync(Dialogs.ReportDialog.Create(this, isBug: true, Core.Pages.StartupApps),
                     Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-report.png"));
                 await SaveDialogAsync(CreateAbout(), Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-about.png"));
+                await SaveDialogAsync(CreateWhatsNew(), Path.Combine(folder, $"4-dialog-{ThemeName(theme)}-whatsnew.png"));
                 var later = new Dialogs.Dialog(this, "Start OneDrive later?");
                 later.AddText(Views.AppsPage.StartLaterText("OneDrive"));
                 later.AddButton("1 Minute Later", primary: true);

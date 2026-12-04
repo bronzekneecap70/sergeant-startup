@@ -16,7 +16,9 @@ public static class BootTimer
 
     public enum ReadResult { Ok, NeedsAdmin, NoLog }
 
-    public static BootHistory History { get; } = new(StartupService.Demo ? null : Path.Combine(AppData.Folder, "boot-times.json"));
+    // 1.1.0 saved the time Windows wrote the event, which can be days after the start. 1.1.1 saves the real start
+    // time, in a new file; the old file is not read any more (Admin Mode reads the times again from Windows' log).
+    public static BootHistory History { get; } = new(StartupService.Demo ? null : Path.Combine(AppData.Folder, "boot-starts.json"));
 
     /// <summary>Reads Windows' start times into <see cref="History"/>.</summary>
     public static ReadResult ReadAndSave()
@@ -69,7 +71,9 @@ public static class BootTimer
             .ToDictionary(e => (string?)e.Attribute("Name") ?? "", e => e.Value);
         int Get(string name) => data.TryGetValue(name, out var v) && int.TryParse(v, out var n) ? n : 0;
         var total = Get("BootTime");
-        return total <= 0 ? null : new BootRecord(time.ToUniversalTime(), total, Get("MainPathBootTime"), Get("BootPostBootTime"));
+        if (total <= 0) return null;
+        var start = BootRecord.StartTime(data.GetValueOrDefault("BootStartTime")) ?? time.ToUniversalTime();
+        return new BootRecord(start, total, Get("MainPathBootTime"), Get("BootPostBootTime"));
     }
 
     /// <summary>Example start times for screenshots: slower before the example changes, faster after.</summary>

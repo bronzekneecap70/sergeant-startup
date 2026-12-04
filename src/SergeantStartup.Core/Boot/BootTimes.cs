@@ -10,6 +10,29 @@ namespace SergeantStartup.Core.Boot;
 public sealed record BootRecord(DateTime Time, int TotalMs, int MainMs, int PostMs)
 {
     public double TotalSeconds => TotalMs / 1000.0;
+
+    /// <summary>
+    /// When the start began (UTC). Windows often writes event 100 long after the start (sometimes days later), so the
+    /// event's own time is wrong for this; the event's "BootStartTime" field holds the real start time.
+    /// Returns null when the field is missing or cannot be read.
+    /// </summary>
+    public static DateTime? StartTime(string? bootStartTime)
+    {
+        if (string.IsNullOrWhiteSpace(bootStartTime)) return null;
+        var text = bootStartTime.Trim();
+        // Windows writes up to 9 digits after the second ("…33.123456700Z"); .NET reads at most 7.
+        var dot = text.IndexOf('.');
+        if (dot > 0)
+        {
+            var end = dot + 1;
+            while (end < text.Length && char.IsDigit(text[end])) end++;
+            if (end - dot - 1 > 7) text = text[..(dot + 8)] + text[end..];
+        }
+        return DateTimeOffset.TryParse(text, System.Globalization.CultureInfo.InvariantCulture,
+            System.Globalization.DateTimeStyles.AssumeUniversal, out var start) && start.Year > 2000
+            ? start.UtcDateTime
+            : null;
+    }
 }
 
 /// <summary>

@@ -65,6 +65,9 @@ public sealed partial class MainWindow : Window
 
     public ChangeHistory History { get; }
 
+    // Read before the first scan writes seen.json: a brand-new user gets no What's New pop-up.
+    private readonly bool _usedBefore = File.Exists(System.IO.Path.Combine(AppData.Folder, "seen.json")) || File.Exists(AppData.ChangesFile);
+
     public MainWindow()
     {
         Title = "Sergeant Startup";
@@ -248,6 +251,7 @@ public sealed partial class MainWindow : Window
             CheckForUpdates, close: true);
         Add("Open Logs Folder", "The log lists what the program did, for 7 days. It stays on your PC and holds no user or PC name.",
             OpenLogs, close: true);
+        Add("What's New", "What changed in this version.", () => CreateWhatsNew().ShowAndWait(), close: true);
         Add("About Sergeant Startup", "Version, privacy and licenses.", ShowAbout, close: true);
 
         void Add(string text, string tooltip, Action action, bool close = false)
@@ -406,6 +410,8 @@ public sealed partial class MainWindow : Window
         Log.Info("app", $"Window {ActualWidth:0}x{ActualHeight:0}, holiday costume: {Art.Holiday}");
         _tabButtons[_apps].IsChecked = true;
         if (ScreenshotFolder is { } folder) _ = TakeScreenshotsAsync(folder);
+        else if (TakeWhatsNew())
+            Dispatcher.BeginInvoke(() => CreateWhatsNew().ShowAndWait(), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         else if (ProgramUpdate.JustUpdated)
             Dispatcher.BeginInvoke(() => Dialog.Message(this, "Update done",
                 $"Sergeant Startup is now {AppInfo.DisplayVersion}. Your changes and Undo are still here."),
@@ -415,6 +421,31 @@ public sealed partial class MainWindow : Window
                 "Windows started Admin Mode as the admin account you typed in, not as your own account. So the list shows " +
                 "that account's own apps, plus the apps for every user. To change your own apps, close Admin Mode and " +
                 "open Sergeant Startup again."), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+    }
+
+    /// <summary>True once after an update to a version with What's New lines. Remembers the version that runs now.</summary>
+    private bool TakeWhatsNew()
+    {
+        if (StartupService.Demo) return false;
+        var version = AppInfo.ShortVersion;
+        var last = Settings.Current.LastVersion;
+        if (last == version) return false;
+        Settings.Current.LastVersion = version;
+        Settings.Current.Save();
+        return WhatsNew.ShouldShow(last, version, _usedBefore || ProgramUpdate.JustUpdated);
+    }
+
+    /// <summary>The What's New pop-up (family rule 24). Also in the gear menu.</summary>
+    internal Dialog CreateWhatsNew()
+    {
+        var plain = AppInfo.ShortVersion.Split('-', '+')[0];
+        var dialog = new Dialog(this, $"What's New in {plain}", 540);
+        var lines = WhatsNew.For(AppInfo.ShortVersion);
+        if (lines.Count == 0) dialog.AddText("Small fixes. Your changes and Undo are all still here.");
+        foreach (var line in lines) dialog.AddText("•  " + line, 14.5);
+        dialog.AddText("The full list is in the change log on the GitHub page.", 13.5, "MutedBrush");
+        dialog.AddButton("OK", primary: true);
+        return dialog;
     }
 
     public string CurrentPageName => _page?.Name ?? Core.Pages.StartupApps;

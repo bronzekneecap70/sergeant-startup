@@ -18,7 +18,7 @@
     <Company>Pixel Posse</Company>
     <Description>Shows the apps that start with Windows and turns off the ones you pick. Undo is always there.</Description>
     <!-- "-beta" marks a test build. -->
-    <Version>1.1.0</Version>
+    <Version>1.1.1</Version>
 
     <!-- Reproducible build without local paths or debug files in the .exe. -->
     <Deterministic>true</Deterministic>

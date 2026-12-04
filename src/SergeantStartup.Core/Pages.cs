@@ -19,7 +19,7 @@ public static class Pages
         "Report a Bug", "Request a Feature", "Open Logs Folder", "About Sergeant Startup", "Send", "Cancel", "OK",
         "See the Log", "Theme", "Holiday Costumes", "Shaking Text",
         "Start Later", "Start at Once", "1 Minute Later", "2 Minutes Later", "Read Again", "Sneak Alert", "Turn On Sneak Alert",
-        "Turn Off Sneak Alert", "Open Sergeant Startup", "Exit", "Restart in Admin Mode",
+        "Turn Off Sneak Alert", "Open Sergeant Startup", "Exit", "Restart in Admin Mode", "What's New",
     };
 }
 

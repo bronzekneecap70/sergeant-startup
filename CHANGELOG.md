@@ -1,5 +1,14 @@
 # Change log
 
+## 1.1.1
+
+- **Fixed:** Boot Timer showed wrong dates and times. Windows often writes a start in its log much later (even days
+  later), and 1.1.0 showed that later time. Now it shows the real start time from the log.
+- Dates and times use your PC's own clock format (for example 2:29 PM).
+- **What's New:** after an update, a pop-up says what changed. Gear menu > **What's New** shows it again.
+- Boot Timer starts a new list. If Windows locks its log on your PC, click **Restart in Admin Mode** on the Boot Timer
+  page once.
+
 ## 1.1.0
 
 - **Boot Timer** (new page): how long your PC takes to start, as Windows itself measured it, before and after your
