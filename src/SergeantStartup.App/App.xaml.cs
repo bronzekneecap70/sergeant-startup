@@ -59,6 +59,12 @@ public partial class App : Application
             Shutdown(0);
             return;
         }
+        // After an update the old copy still holds the signal for a moment: take it over when the old copy is gone,
+        // so a later start still opens this window instead of a second copy.
+        if (ProgramUpdate.JustUpdated && !AdminMode.IsOn && !StartupService.Demo)
+            OpenSignal.ClaimWhenFree(() => Dispatcher.BeginInvoke(ShowMainWindow));
+
+        if (!StartupService.Demo) ScheduledTasks.FixOwnTaskPriority();
 
         Theme.Start(); // colors before the first window opens
         if (watch)
@@ -179,17 +185,49 @@ internal static class OpenSignal
                 _signal = null;
                 return false;
             }
-            var signal = _signal;
-            var thread = new Thread(() =>
-            {
-                while (signal.WaitOne()) open();
-            }) { IsBackground = true, Name = "Open signal" };
-            thread.Start();
+            Listen(_signal, open);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
         {
             Log.Warn("app", "Single copy check skipped: " + ex.GetType().Name);
         }
         return true;
+    }
+
+    /// <summary>Takes the signal as soon as no other copy holds it (tries for one minute).</summary>
+    public static void ClaimWhenFree(Action open)
+    {
+        var thread = new Thread(() =>
+        {
+            for (var i = 0; i < 60; i++)
+            {
+                try
+                {
+                    var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Name, out var created);
+                    if (created)
+                    {
+                        _signal = signal;
+                        while (signal.WaitOne()) open();
+                        return;
+                    }
+                    signal.Dispose();
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or WaitHandleCannotBeOpenedException)
+                {
+                    return;
+                }
+                Thread.Sleep(1000);
+            }
+        }) { IsBackground = true, Name = "Open signal after update" };
+        thread.Start();
+    }
+
+    private static void Listen(EventWaitHandle signal, Action open)
+    {
+        var thread = new Thread(() =>
+        {
+            while (signal.WaitOne()) open();
+        }) { IsBackground = true, Name = "Open signal" };
+        thread.Start();
     }
 }

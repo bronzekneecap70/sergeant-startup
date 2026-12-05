@@ -136,7 +136,7 @@ public static class FixTests
 
     public static void WhatsNewShowsOnceAfterAnUpdate()
     {
-        Assert.True(WhatsNew.For("1.1.1").Count > 0, "lines for 1.1.1");
+        Assert.True(WhatsNew.For("1.1.1").Count > 0 && WhatsNew.For("1.1.2").Count > 0, "lines for 1.1.1 and 1.1.2");
         Assert.True(WhatsNew.For("1.1.1-beta").Count > 0, "beta ending ignored");
         Assert.True(WhatsNew.ShouldShow("1.1.0", "1.1.1", usedBefore: true), "after an update");
         Assert.True(WhatsNew.ShouldShow(null, "1.1.1", usedBefore: true), "update from a version without the setting");

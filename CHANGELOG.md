@@ -1,5 +1,12 @@
 # Change log
 
+## 1.1.2
+
+- **Fixed:** Start Later started apps at "below normal" priority (the Task Scheduler default), so they could run
+  slower. They now start at normal priority. Start Later tasks made by 1.1.0 and 1.1.1 are corrected when the program
+  starts (only Sergeant Startup's own tasks).
+- **Fixed:** after an update, opening the program again could start a second copy instead of showing the open window.
+
 ## 1.1.1
 
 - **Fixed:** Boot Timer showed wrong dates and times. Windows often writes a start in its log much later (even days

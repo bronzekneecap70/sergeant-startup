@@ -8,6 +8,11 @@ public static class WhatsNew
 {
     private static readonly (string Version, string[] Lines)[] Versions =
     {
+        ("1.1.2", new[]
+        {
+            "Start Later: apps now start at normal speed. Before, Windows started them at a lower priority, so they could run slower. Apps you already set to Start Later are fixed by themselves.",
+            "After an update, opening Sergeant Startup again shows the window that is already open, not a second copy.",
+        }),
         ("1.1.1", new[]
         {
             "Boot Timer shows the right date and time for each start. Windows often writes a start in its log much later, and 1.1.0 showed that later time. Now Sergeant Startup reads the real start time.",

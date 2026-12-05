@@ -555,6 +555,40 @@ internal static class ScheduledTasks
     private const int CreateOrUpdate = 6;        // TASK_CREATE_OR_UPDATE
     private const int InteractiveToken = 3;      // TASK_LOGON_INTERACTIVE_TOKEN
     private const int IgnoreNewInstance = 2;     // TASK_INSTANCES_IGNORE_NEW
+    private const int NormalPriority = 4;        // 4 to 6 = normal priority class (the Task Scheduler default 7 is below normal)
+
+    /// <summary>
+    /// Start Later tasks made by 1.1.0 and 1.1.1 started the app at "below normal" priority. This sets Sergeant
+    /// Startup's own Start Later tasks to normal priority. Only tasks with its own name are touched; nothing else changes.
+    /// </summary>
+    public static void FixOwnTaskPriority()
+    {
+        try
+        {
+            var fixedCount = WithScheduler(scheduler =>
+            {
+                var count = 0;
+                dynamic folder = scheduler.GetFolder("\\");
+                foreach (dynamic task in folder.GetTasks(IncludeHidden))
+                {
+                    string name = task.Name;
+                    if (!StartLater.IsStartLaterTask(name)) continue;
+                    dynamic definition = task.Definition;
+                    if ((int)definition.Settings.Priority == NormalPriority) continue;
+                    definition.Settings.Priority = NormalPriority;
+                    folder.RegisterTaskDefinition(name, definition, CreateOrUpdate, null, null, InteractiveToken);
+                    count++;
+                }
+                return count;
+            });
+            if (fixedCount > 0) Log.Info("change", $"{fixedCount} Start Later task(s) set to normal priority");
+        }
+        catch (Exception ex) when (ex is IOException or NeedsAdminException or COMException or UnauthorizedAccessException
+                                       or Microsoft.CSharp.RuntimeBinder.RuntimeBinderException)
+        {
+            Log.Warn("change", "Could not check the Start Later tasks: " + ex.GetType().Name);
+        }
+    }
 
     /// <summary>
     /// Makes the Start Later task: at the user's own sign-in, after the delay, run the app's own command as the user
@@ -580,6 +614,9 @@ internal static class ScheduledTasks
             definition.Settings.StopIfGoingOnBatteries = false;
             definition.Settings.ExecutionTimeLimit = "PT0S"; // the app keeps running, like a normal start
             definition.Settings.MultipleInstances = IgnoreNewInstance;
+            // Task Scheduler starts programs at "below normal" priority unless told otherwise; the app must run as
+            // fast as when Windows starts it.
+            definition.Settings.Priority = NormalPriority;
             dynamic trigger = definition.Triggers.Create(LogonTrigger);
             trigger.UserId = user;
             trigger.Delay = StartLater.Delay(minutes);
