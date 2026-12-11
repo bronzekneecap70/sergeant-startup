@@ -1,5 +1,13 @@
 # Change log
 
+## 1.1.3
+
+- **Fixed:** Boot Timer: the "Last Starts" list now comes from the Windows System log (Kernel-Boot event 27), which every user
+  can read and which has every start. Before, the list had only the starts Windows timed (Diagnostics-Performance
+  event 100); on some PCs Windows stopped writing those, so the newest row could be more than a year old.
+- **Changed:** starts without a Windows time show "Not timed"; Fast Startup starts show "Fast Startup". A short line tells when
+  Windows last timed a start.
+
 ## 1.1.2
 
 - **Fixed:** Start Later started apps at "below normal" priority (the Task Scheduler default), so they could run

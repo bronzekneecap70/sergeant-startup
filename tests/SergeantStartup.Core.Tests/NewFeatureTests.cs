@@ -144,3 +144,64 @@ public static class FixTests
         Assert.True(!WhatsNew.ShouldShow("1.1.1", "1.1.1", usedBefore: true), "only once");
     }
 }
+
+public static class StartListTests
+{
+    private static readonly System.Globalization.CultureInfo Us = System.Globalization.CultureInfo.GetCultureInfo("en-US");
+
+    private static BootRecord Timed(DateTime time, double seconds) => new(time, (int)(seconds * 1000), 20_000, (int)(seconds * 1000) - 20_000);
+
+    public static void BootTypesFromTheSystemLog()
+    {
+        Assert.Equal(StartKind.Full, WindowsStart.KindFromBootType(0), "0 = full start");
+        Assert.Equal(StartKind.FastStartup, WindowsStart.KindFromBootType(1), "1 = Fast Startup");
+        Assert.Equal(null, WindowsStart.KindFromBootType(2), "2 = no start");
+    }
+
+    // Seen on a real PC: Windows last timed a start in 2025, but the PC started many times after that. The list must show
+    // the real newest starts (from the System log), not only the old timed ones.
+    public static void NewestStartsShowEvenWhenWindowsDidNotTimeThem()
+    {
+        var old = new DateTime(2025, 6, 10, 12, 0, 0, DateTimeKind.Utc);
+        var timed = new[] { Timed(old, 50), Timed(old.AddDays(-8), 45) };
+        var starts = new[]
+        {
+            new WindowsStart(new DateTime(2026, 12, 8, 3, 0, 0, DateTimeKind.Utc), StartKind.Full),
+            new WindowsStart(new DateTime(2026, 12, 8, 1, 0, 0, DateTimeKind.Utc), StartKind.FastStartup),
+            new WindowsStart(new DateTime(2026, 12, 4, 20, 0, 0, DateTimeKind.Utc), StartKind.Full),
+            new WindowsStart(old.AddSeconds(-40), StartKind.Full),
+        };
+        var rows = StartList.Rows(starts, timed);
+        Assert.Equal(5, rows.Count, "4 starts + 1 older timed start");
+        Assert.Equal(2026, rows[0].Time.Year, "newest row is the newest start");
+        Assert.Equal(null, rows[0].Timed, "not timed");
+        Assert.Equal(StartKind.FastStartup, rows[1].Kind, "Fast Startup row");
+        Assert.True(rows[3].Timed is { TotalMs: 50_000 }, "the 2025 start keeps its time");
+        Assert.True(rows[4].Timed is { TotalMs: 45_000 }, "older timed start still shows");
+        Assert.True(rows.Select(r => r.Time).SequenceEqual(rows.Select(r => r.Time).OrderByDescending(t => t)), "newest first");
+
+        var now = new DateTime(2026, 12, 11, 10, 0, 0, DateTimeKind.Local);
+        Assert.Equal("Windows did not time your last starts. It last timed one on Jun 10, 2025.",
+            StartList.MissingNote(starts, timed, now, Us), "note");
+    }
+
+    public static void NoNoteWhenTheNewestFullStartIsTimed()
+    {
+        var start = new DateTime(2026, 12, 10, 12, 0, 0, DateTimeKind.Utc);
+        var starts = new[] { new WindowsStart(start, StartKind.Full), new WindowsStart(start.AddHours(5), StartKind.FastStartup) };
+        Assert.Equal(null, StartList.MissingNote(starts, new[] { Timed(start.AddSeconds(30), 40) }), "Fast Startup is not counted");
+        Assert.Equal(null, StartList.MissingNote(Array.Empty<WindowsStart>(), new[] { Timed(start, 40) }), "no System log");
+        Assert.Equal("Windows did not time any of your starts yet.", StartList.MissingNote(starts, Array.Empty<BootRecord>()), "none timed");
+        var rows = StartList.Rows(starts, new[] { Timed(start.AddSeconds(30), 40) });
+        Assert.Equal(2, rows.Count, "timed start joined with its System log start");
+        Assert.True(rows[1].Timed is not null && rows[0].Timed is null, "only the full start has a time");
+    }
+
+    public static void DayText()
+    {
+        var now = new DateTime(2026, 12, 11, 10, 0, 0, DateTimeKind.Local);
+        Assert.Equal("today", TimeText.Day(new DateTime(2026, 12, 11, 8, 0, 0, DateTimeKind.Local), now, Us), "today");
+        Assert.Equal("yesterday", TimeText.Day(new DateTime(2026, 12, 10, 8, 0, 0, DateTimeKind.Local), now, Us), "yesterday");
+        Assert.Equal("on Dec 4", TimeText.Day(new DateTime(2026, 12, 4, 8, 0, 0, DateTimeKind.Local), now, Us), "this year");
+    }
+}

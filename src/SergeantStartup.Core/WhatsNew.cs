@@ -8,6 +8,11 @@ public static class WhatsNew
 {
     private static readonly (string Version, string[] Lines)[] Versions =
     {
+        ("1.1.3", new[]
+        {
+            "Boot Timer shows your real last starts with the right dates. Before, it showed only the starts Windows timed, and on some PCs Windows stopped timing starts long ago, so the list showed old dates.",
+            "Starts that Windows did not time say \"Not timed\". Starts after Shut down (Fast Startup) say so too. Use Restart to get a new time.",
+        }),
         ("1.1.2", new[]
         {
             "Start Later: apps now start at normal speed. Before, Windows started them at a lower priority, so they could run slower. Apps you already set to Start Later are fixed by themselves.",

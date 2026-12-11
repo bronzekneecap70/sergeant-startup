@@ -20,14 +20,23 @@ public static class BootTimer
     // time, in a new file; the old file is not read any more (Admin Mode reads the times again from Windows' log).
     public static BootHistory History { get; } = new(StartupService.Demo ? null : Path.Combine(AppData.Folder, "boot-starts.json"));
 
-    /// <summary>Reads Windows' start times into <see cref="History"/>.</summary>
+    /// <summary>
+    /// Every start in the System log (newest first), also the ones Windows did not time. Every user can read that log,
+    /// so this list is there without admin rights. Empty when the log cannot be read.
+    /// </summary>
+    public static IReadOnlyList<WindowsStart> Starts { get; private set; } = Array.Empty<WindowsStart>();
+
+    /// <summary>Reads Windows' start times into <see cref="History"/>, and the list of starts into <see cref="Starts"/>.</summary>
     public static ReadResult ReadAndSave()
     {
         if (StartupService.Demo)
         {
             History.Merge(DemoBoots());
+            Starts = DemoStarts().ToList();
             return ReadResult.Ok;
         }
+
+        Starts = ReadStarts();
 
         var found = new List<BootRecord>();
         try
@@ -63,6 +72,35 @@ public static class BootTimer
         return ReadResult.Ok;
     }
 
+    /// <summary>Kernel-Boot event 27 ("The boot type was 0x0") in the System log: one event at every start.</summary>
+    private static List<WindowsStart> ReadStarts()
+    {
+        var starts = new List<WindowsStart>();
+        try
+        {
+            var query = new EventLogQuery("System", PathType.LogName,
+                "*[System[Provider[@Name='Microsoft-Windows-Kernel-Boot'] and (EventID=27)]]") { ReverseDirection = true };
+            using var reader = new EventLogReader(query);
+            for (var i = 0; i < 40 && reader.ReadEvent() is { } record; i++)
+            {
+                using (record)
+                {
+                    if (record.TimeCreated is not { } time || record.Properties.Count == 0) continue;
+                    long type;
+                    try { type = Convert.ToInt64(record.Properties[0].Value); }
+                    catch (Exception ex) when (ex is FormatException or InvalidCastException or OverflowException) { continue; }
+                    if (WindowsStart.KindFromBootType(type) is { } kind) starts.Add(new WindowsStart(time.ToUniversalTime(), kind));
+                }
+            }
+        }
+        catch (Exception ex) when (ex is EventLogException or UnauthorizedAccessException)
+        {
+            Log.Warn("boot", "Could not read the starts in the System log: " + ex.GetType().Name);
+        }
+        Log.Info("boot", $"{starts.Count} starts in the System log, {starts.Count(s => s.Kind == StartKind.FastStartup)} with Fast Startup");
+        return starts;
+    }
+
     private static BootRecord? Parse(EventRecord record)
     {
         if (record.TimeCreated is not { } time) return null;
@@ -89,4 +127,9 @@ public static class BootTimer
         for (var i = 0; i < after.Length; i++)
             yield return new BootRecord(now.AddHours(-20 + i * 6), after[i], 20_500 + i * 200, after[i] - 20_500 - i * 200);
     }
+
+    /// <summary>The same example starts as the System log has them, plus one Fast Startup start (not timed).</summary>
+    private static IEnumerable<WindowsStart> DemoStarts() =>
+        DemoBoots().Select(b => new WindowsStart(b.Time.AddSeconds(-20), StartKind.Full))
+            .Append(new WindowsStart(DemoNow.AddHours(-3), StartKind.FastStartup));
 }

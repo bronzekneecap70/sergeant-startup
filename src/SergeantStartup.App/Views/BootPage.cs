@@ -68,11 +68,16 @@ public sealed class BootPage : Page
 
         _list.Children.Add(CompareCard(comparison));
 
+        if (_result == BootTimer.ReadResult.Ok && StartList.MissingNote(BootTimer.Starts, boots) is { } missing)
+            _list.Children.Add(MissingCard(missing));
+
         var label = Ui.Title("Last Starts", 16, "MutedBrush");
         label.Margin = new Thickness(0, 14, 0, 8);
         _list.Children.Add(label);
-        var longest = boots.Take(10).Max(b => b.TotalSeconds);
-        foreach (var boot in boots.Take(10)) _list.Children.Add(BootRow(boot, longest, lastChange));
+        var rows = StartList.Rows(BootTimer.Starts, boots);
+        var longest = rows.Where(r => r.Timed is not null).Select(r => r.Timed!.TotalSeconds).DefaultIfEmpty(1).Max();
+        var locked = _result == BootTimer.ReadResult.NeedsAdmin;
+        foreach (var row in rows) _list.Children.Add(BootRow(row, longest, lastChange, locked));
         return comparison;
     }
 
@@ -126,39 +131,72 @@ public sealed class BootPage : Page
         return box;
     }
 
-    private static Border BootRow(BootRecord boot, double longest, DateTime? lastChange)
+    private const string NotTimedInfo =
+        "Windows times a start only after a full start, and it skips some. Shut down and then power on uses Fast " +
+        "Startup, and Windows does not time that. To get a time, use Restart, then wait a few minutes.";
+
+    private static Border MissingCard(string text)
     {
-        var when = Ui.Text(TimeText.When(boot.Time), 14);
+        var line = Ui.Text(text + " Use Restart (not Shut down) to get a new time.", 15);
+        line.ToolTip = NotTimedInfo;
+        var card = Ui.Card(line);
+        card.Margin = new Thickness(0, 10, 0, 0);
+        return card;
+    }
+
+    private static Border BootRow(StartRow start, double longest, DateTime? lastChange, bool locked)
+    {
+        var when = Ui.Text(TimeText.When(start.Time), 14);
         when.Width = 170;
         when.VerticalAlignment = VerticalAlignment.Center;
 
-        var after = lastChange is { } change && boot.Time > change;
-        var bar = new Border
-        {
-            Height = 14,
-            CornerRadius = new CornerRadius(2),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Center,
-        }.Color(Border.BackgroundProperty, after ? "AccentBrush" : "KhakiBrush");
-        var track = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
-        track.Children.Add(bar);
-        track.SizeChanged += (_, e) => bar.Width = Math.Max(4, e.NewSize.Width * boot.TotalSeconds / Math.Max(1, longest));
+        var after = lastChange is { } change && start.Time > change;
+        var boot = start.Timed;
 
-        var seconds = Ui.Text(BootReport.Seconds(boot.TotalSeconds), 15, strong: true);
+        UIElement middle;
+        if (boot is not null)
+        {
+            var bar = new Border
+            {
+                Height = 14,
+                CornerRadius = new CornerRadius(2),
+                HorizontalAlignment = HorizontalAlignment.Left,
+                VerticalAlignment = VerticalAlignment.Center,
+            }.Color(Border.BackgroundProperty, after ? "AccentBrush" : "KhakiBrush");
+            var track = new Grid { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 14, 0) };
+            track.Children.Add(bar);
+            track.SizeChanged += (_, e) => bar.Width = Math.Max(4, e.NewSize.Width * boot.TotalSeconds / Math.Max(1, longest));
+            middle = track;
+        }
+        else
+        {
+            var kind = Ui.Text(start.Kind == StartKind.FastStartup ? "Fast Startup" : "Full start", 13.5, "MutedBrush");
+            kind.VerticalAlignment = VerticalAlignment.Center;
+            middle = kind;
+        }
+
+        var seconds = boot is not null
+            ? Ui.Text(BootReport.Seconds(boot.TotalSeconds), 15, strong: true)
+            : Ui.Text("Not timed", 13.5, "MutedBrush");
         seconds.Width = 90;
         seconds.TextAlignment = TextAlignment.Right;
         seconds.VerticalAlignment = VerticalAlignment.Center;
 
-        var row = new DockPanel { ToolTip =
-            $"Until the desktop showed: {BootReport.Seconds(boot.MainMs / 1000.0)}. After that, until the PC was ready " +
-            $"(startup apps load here): {BootReport.Seconds(boot.PostMs / 1000.0)}." +
-            (after ? " This start was after your last change." : "") };
+        var row = new DockPanel
+        {
+            ToolTip = boot is not null
+                ? $"Until the desktop showed: {BootReport.Seconds(boot.MainMs / 1000.0)}. After that, until the PC was ready " +
+                  $"(startup apps load here): {BootReport.Seconds(boot.PostMs / 1000.0)}." +
+                  (after ? " This start was after your last change." : "")
+                : start.Kind == StartKind.Full && locked
+                    ? "Windows locked its start-time log, so this time may be there. Admin Mode can read it."
+                    : NotTimedInfo,
+        };
         DockPanel.SetDock(when, Dock.Left);
         DockPanel.SetDock(seconds, Dock.Right);
         row.Children.Add(when);
         row.Children.Add(seconds);
-        row.Children.Add(track);
-        var card = Ui.Card(row, new Thickness(16, 10, 16, 10));
-        return card;
+        row.Children.Add(middle);
+        return Ui.Card(row, new Thickness(16, 10, 16, 10));
     }
 }
