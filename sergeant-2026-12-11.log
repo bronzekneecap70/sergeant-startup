@@ -1,0 +1,39 @@
+15:43:34.555 INFO  [app] Start, Version 1.1.3, Windows 11 (build 26100), 64-bit, example data, screenshots
+15:43:35.487 INFO  [app] App list version 2, 98 apps
+15:43:36.296 INFO  [app] Window 983x677, holiday costume: None
+15:43:36.314 INFO  [scan] 1 new startup entries since the last visit
+15:43:36.333 INFO  [page] Startup Apps
+15:43:38.254 INFO  [page] My Changes
+15:43:40.141 INFO  [page] Boot Timer
+15:43:42.012 INFO  [page] Startup Apps
+15:43:44.835 INFO  [page] My Changes
+15:43:46.748 INFO  [page] Boot Timer
+15:43:48.661 INFO  [page] Startup Apps
+15:43:51.555 INFO  [page] My Changes
+15:43:53.466 INFO  [page] Boot Timer
+15:43:55.380 INFO  [page] Startup Apps
+15:44:02.696 INFO  [page] My Changes
+15:44:04.564 INFO  [page] Boot Timer
+15:44:06.432 INFO  [page] Startup Apps
+15:44:09.265 INFO  [page] My Changes
+15:44:11.170 INFO  [page] Boot Timer
+15:44:13.090 INFO  [page] Startup Apps
+15:44:15.973 INFO  [page] My Changes
+15:44:17.878 INFO  [page] Boot Timer
+15:44:19.796 INFO  [page] Startup Apps
+15:44:25.211 INFO  [screenshots] Done
+15:44:25.227 INFO  [app] Close, code 0
+15:44:25.725 INFO  [app] Start, Version 1.1.3, Windows 11 (build 26100), 64-bit, example data, screenshots
+15:44:25.870 INFO  [app] App list version 2, 98 apps
+15:44:26.119 INFO  [app] Window 983x677, holiday costume: Halloween
+15:44:26.136 INFO  [scan] 1 new startup entries since the last visit
+15:44:26.150 INFO  [page] Startup Apps
+15:44:31.417 INFO  [screenshots] Done
+15:44:31.433 INFO  [app] Close, code 0
+15:44:31.937 INFO  [app] Start, Version 1.1.3, Windows 11 (build 26100), 64-bit, example data, screenshots
+15:44:32.079 INFO  [app] App list version 2, 98 apps
+15:44:32.321 INFO  [app] Window 983x677, holiday costume: Christmas
+15:44:32.339 INFO  [scan] 1 new startup entries since the last visit
+15:44:32.353 INFO  [page] Startup Apps
+15:44:37.620 INFO  [screenshots] Done
+15:44:37.636 INFO  [app] Close, code 0
