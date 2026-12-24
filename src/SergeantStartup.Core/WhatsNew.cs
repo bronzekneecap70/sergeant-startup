@@ -8,6 +8,10 @@ public static class WhatsNew
 {
     private static readonly (string Version, string[] Lines)[] Versions =
     {
+        ("1.1.4", new[]
+        {
+            "Now built on .NET 10, Microsoft's current long-term version, so it gets Windows security fixes again (support for .NET 8 ended in November 2026).",
+        }),
         ("1.1.3", new[]
         {
             "Boot Timer shows your real last starts with the right dates. Before, it showed only the starts Windows timed, and on some PCs Windows stopped timing starts long ago, so the list showed old dates.",
