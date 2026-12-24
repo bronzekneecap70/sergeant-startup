@@ -173,7 +173,7 @@ Windows asks only the first time for each version.
 
 ## 🛠️ Build it yourself
 
-You need Windows, the .NET 8 SDK and Python 3.
+You need Windows, the .NET 10 SDK and Python 3.
 
 ```
 pip install pillow fonttools
